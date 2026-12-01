@@ -1,0 +1,133 @@
+import React, { useEffect, useState } from 'react';
+import { Gift } from 'lucide-react';
+import { EggRecord, GameSettings, MinigameId, PetRecord, SyncState } from '../types';
+import { EggHatching } from '../games/EggHatching';
+import { TitanicSays } from '../games/TitanicSays';
+import { DiamondRush } from '../games/DiamondRush';
+import { LuckyTiles } from '../games/LuckyTiles';
+import { ChestBreakers } from '../games/ChestBreakers';
+import { HugeHideAndSeek } from '../games/HugeHideAndSeek';
+import { PetMountain } from '../games/PetMountain';
+import { sound } from '../utils/sound';
+
+const DEFAULT_SETTINGS: GameSettings = {
+  maxParticipants: 40,
+  giveawayCommand: '!giveaway',
+  winnerPrize: '10M Diamonds (In-Game)',
+  allowHugeInRandom: true,
+  allowTitanicInRandom: false,
+  soundEnabled: true,
+  soundVolume: 0.45,
+  obsTransparentBg: false,
+  gameSpeed: 'normal',
+  roundDurationSec: 7,
+  tileGridSize: 5,
+};
+
+interface StageViewProps {
+  pets: PetRecord[];
+  eggs: EggRecord[];
+}
+
+export const StageView: React.FC<StageViewProps> = ({ pets, eggs }) => {
+  const [sync, setSync] = useState<SyncState>({
+    activeGame: 'egg-hatching',
+    participants: [],
+    settings: DEFAULT_SETTINGS,
+    lastCommand: null,
+    entriesOpen: true,
+  });
+  const [connected, setConnected] = useState(false);
+
+  useEffect(() => {
+    sound.enabled = sync.settings.soundEnabled;
+    sound.volume = sync.settings.soundVolume;
+  }, [sync.settings.soundEnabled, sync.settings.soundVolume]);
+
+  useEffect(() => {
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${proto}//${window.location.host}/ws`;
+    let ws: WebSocket | null = null;
+    let reconnectTimer: number | null = null;
+
+    const connect = () => {
+      ws = new WebSocket(wsUrl);
+      ws.onopen = () => setConnected(true);
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(String(ev.data));
+          if (msg?.type === 'SYNC_STATE' && msg.payload) {
+            setSync(msg.payload);
+          }
+        } catch {
+          // Ignore invalid messages
+        }
+      };
+      ws.onclose = () => {
+        setConnected(false);
+        reconnectTimer = window.setTimeout(connect, 1500);
+      };
+    };
+
+    connect();
+
+    const bc = new BroadcastChannel('ps99-stream-sync');
+    bc.onmessage = (ev) => {
+      if (ev.data?.type === 'SYNC_STATE' && ev.data.payload) {
+        setSync(ev.data.payload);
+      }
+    };
+
+    return () => {
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      ws?.close();
+      bc.close();
+    };
+  }, []);
+
+  const renderGame = (id: MinigameId) => {
+    const props = {
+      participants: sync.participants,
+      settings: sync.settings,
+      pets,
+      eggs,
+      command: sync.lastCommand,
+      isStage: true,
+    };
+
+    switch (id) {
+      case 'egg-hatching':
+        return <EggHatching {...props} />;
+      case 'titanic-says':
+        return <TitanicSays {...props} />;
+      case 'diamond-rush':
+        return <DiamondRush {...props} />;
+      case 'lucky-tiles':
+        return <LuckyTiles {...props} />;
+      case 'chest-breakers':
+        return <ChestBreakers {...props} />;
+      case 'hide-and-seek':
+        return <HugeHideAndSeek {...props} />;
+      case 'pet-mountain':
+        return <PetMountain {...props} />;
+    }
+  };
+
+  return (
+    <div className={`obs-stage-root ${sync.settings.obsTransparentBg ? 'obs-transparent' : ''}`}>
+      <div className="obs-stage-frame">
+        {renderGame(sync.activeGame)}
+        {sync.settings.winnerPrize?.trim() && (
+          <div className="obs-prize-pill">
+            <Gift size={15} />
+            <span>Prize: {sync.settings.winnerPrize}</span>
+          </div>
+        )}
+      </div>
+      <div className="obs-stage-watermark">
+        Unofficial PS99 Fan Arcade • Type {sync.settings.giveawayCommand} &lt;RobloxUsername&gt; •{' '}
+        {connected ? 'Live Synced' : 'Reconnecting...'}
+      </div>
+    </div>
+  );
+};

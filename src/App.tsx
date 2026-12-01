@@ -1,0 +1,1062 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  BookOpen,
+  Copy,
+  Crown,
+  ExternalLink,
+  Eye,
+  Gem,
+  Gift,
+  Grid,
+  Hammer,
+  History,
+  KeyRound,
+  Lock,
+  MessageSquare,
+  Mountain,
+  Play,
+  Radio,
+  RotateCcw,
+  Settings,
+  Shuffle,
+  Sparkles,
+  Trash2,
+  Unlock,
+  UserPlus,
+  Users,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import {
+  ChatMessage,
+  EggRecord,
+  GameCommand,
+  GameHistoryEntry,
+  GameSettings,
+  MinigameId,
+  Participant,
+  PetRecord,
+  PetVariant,
+  SyncState,
+} from './types';
+import { PetSprite } from './components/PetSprite';
+import { PetLibraryModal } from './components/PetLibraryModal';
+import { StageView } from './components/StageView';
+import { EggHatching } from './games/EggHatching';
+import { TitanicSays } from './games/TitanicSays';
+import { DiamondRush } from './games/DiamondRush';
+import { LuckyTiles } from './games/LuckyTiles';
+import { ChestBreakers } from './games/ChestBreakers';
+import { HugeHideAndSeek } from './games/HugeHideAndSeek';
+import { PetMountain } from './games/PetMountain';
+import { extractGiveawayRobloxUsername } from './utils/chatIntegration';
+import { pickRandomPet } from './utils/petHelpers';
+import { sound } from './utils/sound';
+
+const SETTINGS_KEY = 'ps99_arcade_settings_v2';
+const HISTORY_KEY = 'ps99_arcade_history_v2';
+
+const DEFAULT_SETTINGS: GameSettings = {
+  maxParticipants: 40,
+  giveawayCommand: '!giveaway',
+  winnerPrize: '10M Diamonds (In-Game)',
+  allowHugeInRandom: true,
+  allowTitanicInRandom: false,
+  soundEnabled: true,
+  soundVolume: 0.45,
+  obsTransparentBg: false,
+  gameSpeed: 'normal',
+  roundDurationSec: 7,
+  tileGridSize: 5,
+};
+
+const GAMES: Array<{ id: MinigameId; label: string; icon: React.ReactNode }> = [
+  { id: 'egg-hatching', label: 'Egg Hatching', icon: <Sparkles size={16} /> },
+  { id: 'titanic-says', label: 'Titanic Says', icon: <Crown size={16} /> },
+  { id: 'diamond-rush', label: 'Diamond Rush', icon: <Gem size={16} /> },
+  { id: 'lucky-tiles', label: 'Lucky Tiles', icon: <Grid size={16} /> },
+  { id: 'chest-breakers', label: 'Chest Breakers', icon: <Hammer size={16} /> },
+  { id: 'hide-and-seek', label: 'Huge Hide & Seek', icon: <Eye size={16} /> },
+  { id: 'pet-mountain', label: 'Pet Mountain', icon: <Mountain size={16} /> },
+];
+
+const SIM_ROBLOX_NAMES = [
+  'RobloxPlayer123',
+  'AxolotlKing99',
+  'CatCollector',
+  'LuckyHatcher',
+  'RainbowDash99',
+  'GildedGamer',
+  'ShinyHunterX',
+  'DiamondMiner',
+  'ChestCrusher',
+  'SummitClimber',
+  'TileMaster99',
+  'HugeSeekerFan',
+];
+
+function loadSettings(): GameSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+function loadHistory(): GameHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function App() {
+  const isStageRoute =
+    window.location.pathname === '/stage' ||
+    new URLSearchParams(window.location.search).get('view') === 'stage';
+
+  const [pets, setPets] = useState<PetRecord[]>([]);
+  const [eggs, setEggs] = useState<EggRecord[]>([]);
+  const [dbStatus, setDbStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  useEffect(() => {
+    Promise.all([
+      fetch('/api/pets').then((r) => r.json()),
+      fetch('/api/eggs').then((r) => r.json()),
+    ])
+      .then(([pJson, eJson]) => {
+        if (Array.isArray(pJson?.data)) setPets(pJson.data);
+        if (Array.isArray(eJson?.data)) setEggs(eJson.data);
+        setDbStatus('ready');
+      })
+      .catch(() => {
+        setDbStatus('error');
+      });
+  }, []);
+
+  if (isStageRoute) {
+    return <StageView pets={pets} eggs={eggs} />;
+  }
+
+  return <ControlPanel pets={pets} eggs={eggs} dbStatus={dbStatus} />;
+}
+
+interface ControlPanelProps {
+  pets: PetRecord[];
+  eggs: EggRecord[];
+  dbStatus: 'loading' | 'ready' | 'error';
+}
+
+const ControlPanel: React.FC<ControlPanelProps> = ({ pets, eggs, dbStatus }) => {
+  const [activeGame, setActiveGame] = useState<MinigameId>('egg-hatching');
+  const [participants, setParticipants] = useState<Participant[]>([]);
+  const [settings, setSettings] = useState<GameSettings>(loadSettings);
+  const [history, setHistory] = useState<GameHistoryEntry[]>(loadHistory);
+  const [lastCommand, setLastCommand] = useState<GameCommand | null>(null);
+
+  const [sideTab, setSideTab] = useState<'chat' | 'roster' | 'settings' | 'history'>('chat');
+  const [entriesOpen, setEntriesOpen] = useState(true);
+
+  // Manual entry
+  const [manualName, setManualName] = useState('');
+
+  // YouTube Live Chat state
+  const [ytUrl, setYtUrl] = useState('');
+  const [ytApiKeyInput, setYtApiKeyInput] = useState('');
+  const [hasYtApiKey, setHasYtApiKey] = useState(false);
+  const [showKeyInput, setShowKeyInput] = useState(false);
+  const [ytStatus, setYtStatus] = useState<'disconnected' | 'connecting' | 'connected' | 'error'>('disconnected');
+  const [ytDetail, setYtDetail] = useState('Not connected');
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+
+  // Simulated Chat
+  const [simAuthor, setSimAuthor] = useState('YouTubeViewer1');
+  const [simText, setSimText] = useState('!giveaway RobloxPlayer123');
+
+  // Pet Library modal
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [assignTargetId, setAssignTargetId] = useState<string | null>(null);
+  const [copiedObs, setCopiedObs] = useState(false);
+
+  const wsSyncRef = useRef<WebSocket | null>(null);
+  const bcRef = useRef<BroadcastChannel | null>(null);
+
+  // Persist settings & history
+  useEffect(() => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    sound.enabled = settings.soundEnabled;
+    sound.volume = settings.soundVolume;
+  }, [settings]);
+
+  useEffect(() => {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+  }, [history]);
+
+  // Fetch initial YouTube config/status
+  useEffect(() => {
+    fetch('/api/youtube/status')
+      .then((r) => r.json())
+      .then((d) => {
+        setHasYtApiKey(Boolean(d.hasApiKey));
+        if (d.status) setYtStatus(d.status);
+        if (d.detail) setYtDetail(d.detail);
+      })
+      .catch(() => {});
+  }, []);
+
+  const registerParticipant = useCallback(
+    (
+      rawRobloxName: string,
+      source: 'youtube' | 'manual' | 'sim',
+      youtubeChannelId?: string,
+      youtubeDisplayName?: string
+    ): { ok: boolean; reason?: string } => {
+      const clean = rawRobloxName.trim().replace(/^@/, '');
+      if (!clean) return { ok: false, reason: 'Invalid username' };
+      const key = clean.toLowerCase();
+
+      let result: { ok: boolean; reason?: string } = { ok: false };
+
+      setParticipants((prev) => {
+        if (prev.length >= settings.maxParticipants) {
+          result = { ok: false, reason: 'Lobby full' };
+          return prev;
+        }
+        if (prev.some((p) => p.username === key)) {
+          result = { ok: false, reason: 'Duplicate Roblox username' };
+          return prev;
+        }
+        if (youtubeChannelId && prev.some((p) => p.youtubeChannelId === youtubeChannelId)) {
+          result = { ok: false, reason: 'YouTube account already entered' };
+          return prev;
+        }
+
+        const { pet, variant } = pickRandomPet(pets, settings);
+        const next: Participant = {
+          id: `${key}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          username: key,
+          displayName: clean,
+          youtubeChannelId,
+          youtubeDisplayName,
+          pet,
+          variant,
+          joinedAt: Date.now(),
+          source,
+        };
+        result = { ok: true };
+        sound.playJoin();
+        return [...prev, next];
+      });
+
+      return result;
+    },
+    [pets, settings]
+  );
+
+  const handleIncomingYouTubeMessage = useCallback(
+    (
+      authorChannelId: string,
+      authorName: string,
+      text: string,
+      source: 'youtube' | 'sim'
+    ) => {
+      const extracted = extractGiveawayRobloxUsername(text, settings.giveawayCommand);
+      let registeredUsername: string | undefined;
+      let rejectedReason: string | undefined;
+
+      if (extracted) {
+        if (!entriesOpen) {
+          rejectedReason = 'Entries closed';
+        } else {
+          const res = registerParticipant(extracted, source, authorChannelId, authorName);
+          if (res.ok) {
+            registeredUsername = extracted;
+          } else {
+            rejectedReason = res.reason;
+          }
+        }
+      }
+
+      setChatMessages((prev) =>
+        [
+          {
+            id: `${Date.now()}-${Math.random()}`,
+            authorChannelId,
+            authorName,
+            text,
+            source,
+            timestamp: Date.now(),
+            registeredUsername,
+            rejectedReason,
+          },
+          ...prev,
+        ].slice(0, 80)
+      );
+    },
+    [entriesOpen, settings.giveawayCommand, registerParticipant]
+  );
+
+  const handleChatRef = useRef(handleIncomingYouTubeMessage);
+  handleChatRef.current = handleIncomingYouTubeMessage;
+
+  // Setup WebSocket & BroadcastChannel sync
+  useEffect(() => {
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${proto}//${window.location.host}/ws`;
+    let reconnectTimer: number | null = null;
+
+    const connect = () => {
+      const ws = new WebSocket(wsUrl);
+      wsSyncRef.current = ws;
+
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(String(ev.data));
+          if (msg?.type === 'YT_STATUS' && msg.payload) {
+            setYtStatus(msg.payload.status);
+            setYtDetail(msg.payload.detail || '');
+          } else if (msg?.type === 'YT_CHAT_MESSAGE' && msg.payload) {
+            handleChatRef.current(
+              msg.payload.authorChannelId,
+              msg.payload.authorDisplayName,
+              msg.payload.text,
+              'youtube'
+            );
+          }
+        } catch {
+          // Ignore invalid JSON
+        }
+      };
+
+      ws.onclose = () => {
+        if (wsSyncRef.current === ws) wsSyncRef.current = null;
+        reconnectTimer = window.setTimeout(connect, 2000);
+      };
+    };
+    connect();
+
+    bcRef.current = new BroadcastChannel('ps99-stream-sync');
+
+    return () => {
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      wsSyncRef.current?.close();
+      bcRef.current?.close();
+    };
+  }, []);
+
+  const broadcastState = useCallback((state: SyncState) => {
+    const payload = JSON.stringify({ type: 'SYNC_STATE', payload: state });
+    if (wsSyncRef.current?.readyState === WebSocket.OPEN) {
+      wsSyncRef.current.send(payload);
+    }
+    bcRef.current?.postMessage({ type: 'SYNC_STATE', payload: state });
+  }, []);
+
+  useEffect(() => {
+    broadcastState({
+      activeGame,
+      participants,
+      settings,
+      lastCommand,
+      entriesOpen,
+    });
+  }, [activeGame, participants, settings, lastCommand, entriesOpen, broadcastState]);
+
+  const saveYtApiKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ytApiKeyInput.trim()) return;
+    const res = await fetch('/api/youtube/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apiKey: ytApiKeyInput.trim() }),
+    });
+    if (res.ok) {
+      setHasYtApiKey(true);
+      setYtApiKeyInput('');
+      setShowKeyInput(false);
+    }
+  };
+
+  const connectYouTube = async () => {
+    if (!ytUrl.trim()) return;
+    setYtStatus('connecting');
+    setYtDetail('Connecting to YouTube live chat...');
+    const res = await fetch('/api/youtube/connect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: ytUrl.trim() }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setYtStatus('error');
+      setYtDetail(data?.error || 'Failed to connect');
+    }
+  };
+
+  const disconnectYouTube = async () => {
+    await fetch('/api/youtube/disconnect', { method: 'POST' });
+    setYtStatus('disconnected');
+    setYtDetail('Disconnected');
+  };
+
+  const sendSimChat = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!simAuthor.trim() || !simText.trim()) return;
+    const fakeChannelId = `sim-yt-${simAuthor.trim().toLowerCase()}`;
+    handleIncomingYouTubeMessage(fakeChannelId, simAuthor.trim(), simText.trim(), 'sim');
+  };
+
+  const addSimulatedBatch = () => {
+    const shuffled = [...SIM_ROBLOX_NAMES].sort(() => Math.random() - 0.5).slice(0, 6);
+    shuffled.forEach((robloxName, idx) => {
+      window.setTimeout(() => {
+        const ytId = `sim-yt-${robloxName.toLowerCase()}`;
+        handleIncomingYouTubeMessage(
+          ytId,
+          `YT_${robloxName}`,
+          `${settings.giveawayCommand} ${robloxName}`,
+          'sim'
+        );
+      }, idx * 85);
+    });
+  };
+
+  const addManualParticipant = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualName.trim()) return;
+    registerParticipant(manualName.trim(), 'manual');
+    setManualName('');
+  };
+
+  const startNewGiveaway = () => {
+    setParticipants([]);
+    setEntriesOpen(true);
+    setLastCommand({ type: 'RESET_GAME', nonce: Date.now() + Math.random() });
+  };
+
+  const rerollAllPets = () => {
+    setParticipants((prev) =>
+      prev.map((p) => {
+        const { pet, variant } = pickRandomPet(pets, settings);
+        return { ...p, pet, variant };
+      })
+    );
+    sound.playBounce();
+  };
+
+  const assignPetToParticipant = (pet: PetRecord, variant: PetVariant) => {
+    if (!assignTargetId) return;
+    setParticipants((prev) =>
+      prev.map((p) => (p.id === assignTargetId ? { ...p, pet, variant } : p))
+    );
+    setAssignTargetId(null);
+    sound.playJoin();
+  };
+
+  const recordGameEnd = useCallback((entry: Omit<GameHistoryEntry, 'id' | 'timestamp'>) => {
+    setHistory((prev) =>
+      [
+        {
+          ...entry,
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: Date.now(),
+        },
+        ...prev,
+      ].slice(0, 50)
+    );
+  }, []);
+
+  const issueStageCommand = (type: GameCommand['type']) => {
+    setLastCommand({ type, nonce: Date.now() + Math.random() });
+  };
+
+  const obsUrl = `${window.location.origin}/stage`;
+
+  const copyObsUrl = () => {
+    navigator.clipboard.writeText(obsUrl).then(() => {
+      setCopiedObs(true);
+      setTimeout(() => setCopiedObs(false), 1800);
+    });
+  };
+
+  const renderActiveGame = () => {
+    const props = {
+      participants,
+      settings,
+      pets,
+      eggs,
+      command: lastCommand,
+      isStage: false,
+      onGameEnd: recordGameEnd,
+    };
+
+    switch (activeGame) {
+      case 'egg-hatching':
+        return <EggHatching {...props} />;
+      case 'titanic-says':
+        return <TitanicSays {...props} />;
+      case 'diamond-rush':
+        return <DiamondRush {...props} />;
+      case 'lucky-tiles':
+        return <LuckyTiles {...props} />;
+      case 'chest-breakers':
+        return <ChestBreakers {...props} />;
+      case 'hide-and-seek':
+        return <HugeHideAndSeek {...props} />;
+      case 'pet-mountain':
+        return <PetMountain {...props} />;
+    }
+  };
+
+  const assignTarget = participants.find((p) => p.id === assignTargetId);
+
+  return (
+    <div className="app-shell">
+      <header className="top-navbar">
+        <div className="brand-block">
+          <div className="brand-logo">PS99</div>
+          <div>
+            <h1>Stream Arcade</h1>
+            <span className="unofficial-badge">
+              Unofficial Fan Project •{' '}
+              {dbStatus === 'ready'
+                ? `${pets.length.toLocaleString()} Pets`
+                : dbStatus === 'loading'
+                  ? 'Loading BIG Games DB...'
+                  : 'Offline Fallback'}
+            </span>
+          </div>
+        </div>
+
+        <nav className="game-switcher" aria-label="Minigames">
+          {GAMES.map((g) => (
+            <button
+              key={g.id}
+              className={`game-tab ${activeGame === g.id ? 'active' : ''}`}
+              onClick={() => setActiveGame(g.id)}
+            >
+              {g.icon}
+              <span>{g.label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="header-tools">
+          <button
+            className="btn-chunky btn-indigo"
+            onClick={() => {
+              setAssignTargetId(null);
+              setLibraryOpen(true);
+            }}
+          >
+            <BookOpen size={16} />
+            Pet Library
+          </button>
+
+          <button className="btn-chunky btn-amber" onClick={copyObsUrl} title={obsUrl}>
+            <Copy size={16} />
+            {copiedObs ? 'Copied OBS URL' : 'Copy OBS URL'}
+          </button>
+
+          <a
+            href="/stage"
+            target="_blank"
+            rel="noreferrer"
+            className="btn-chunky btn-slate"
+            title="Open Dedicated OBS Broadcast View"
+          >
+            <ExternalLink size={16} />
+            OBS Stage
+          </a>
+
+          <button
+            className="btn-icon-round"
+            onClick={() => setSettings((s) => ({ ...s, soundEnabled: !s.soundEnabled }))}
+            aria-label="Toggle sound"
+          >
+            {settings.soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
+          </button>
+        </div>
+      </header>
+
+      <main className="workspace-grid">
+        <section className="stage-preview-col">
+          <div className="stage-remote-bar">
+            <div className="remote-status">
+              <span className={`status-dot ${ytStatus === 'connected' ? 'live' : ''}`} />
+              <span>
+                Entries: <strong>{participants.length}</strong>/{settings.maxParticipants}
+              </span>
+            </div>
+
+            <div className="prize-input-wrap">
+              <Gift size={16} />
+              <input
+                type="text"
+                placeholder="Winner Reward (e.g. 10M Diamonds)"
+                value={settings.winnerPrize}
+                onChange={(e) => setSettings((s) => ({ ...s, winnerPrize: e.target.value }))}
+              />
+            </div>
+
+            <div className="remote-actions">
+              <button
+                className="btn-chunky btn-green"
+                onClick={() => issueStageCommand('START_GAME')}
+                disabled={participants.length < 2}
+              >
+                <Play size={15} />
+                Run on Stage
+              </button>
+              <button
+                className="btn-chunky btn-slate"
+                onClick={() => issueStageCommand('RESET_GAME')}
+              >
+                <RotateCcw size={15} />
+                Replay
+              </button>
+              <button className="btn-chunky btn-red" onClick={startNewGiveaway}>
+                New Giveaway
+              </button>
+            </div>
+          </div>
+
+          <div className="stage-canvas-box">{renderActiveGame()}</div>
+        </section>
+
+        <aside className="control-sidebar">
+          <div className="sidebar-tabs">
+            <button
+              className={sideTab === 'chat' ? 'active' : ''}
+              onClick={() => setSideTab('chat')}
+            >
+              <MessageSquare size={15} />
+              YouTube
+            </button>
+            <button
+              className={sideTab === 'roster' ? 'active' : ''}
+              onClick={() => setSideTab('roster')}
+            >
+              <Users size={15} />
+              Entries ({participants.length})
+            </button>
+            <button
+              className={sideTab === 'settings' ? 'active' : ''}
+              onClick={() => setSideTab('settings')}
+            >
+              <Settings size={15} />
+              Settings
+            </button>
+            <button
+              className={sideTab === 'history' ? 'active' : ''}
+              onClick={() => setSideTab('history')}
+            >
+              <History size={15} />
+              History
+            </button>
+          </div>
+
+          <div className="sidebar-body">
+            {sideTab === 'chat' && (
+              <div className="panel-stack">
+                <div className="panel-box">
+                  <div className="panel-box-head">
+                    <h3>YouTube Live Chat</h3>
+                    <span className={`yt-status-pill yt-${ytStatus}`}>
+                      {ytStatus.toUpperCase()}
+                    </span>
+                  </div>
+
+                  <div className="input-row">
+                    <input
+                      type="text"
+                      placeholder="Paste YouTube livestream URL..."
+                      value={ytUrl}
+                      onChange={(e) => setYtUrl(e.target.value)}
+                    />
+                    {ytStatus === 'connected' || ytStatus === 'connecting' ? (
+                      <button className="btn-chunky btn-red" onClick={disconnectYouTube}>
+                        Disconnect
+                      </button>
+                    ) : (
+                      <button className="btn-chunky btn-red" onClick={connectYouTube}>
+                        <Radio size={15} />
+                        Connect
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="yt-meta-row">
+                    <span className="hint-text">{ytDetail}</span>
+                    <button
+                      className="btn-mini btn-slate"
+                      onClick={() => setShowKeyInput((v) => !v)}
+                    >
+                      <KeyRound size={12} />
+                      {hasYtApiKey ? 'API Key Set' : 'Set API Key'}
+                    </button>
+                  </div>
+
+                  {showKeyInput && (
+                    <form className="input-row" onSubmit={saveYtApiKey}>
+                      <input
+                        type="password"
+                        placeholder="YouTube Data API v3 Key (saved on backend)"
+                        value={ytApiKeyInput}
+                        onChange={(e) => setYtApiKeyInput(e.target.value)}
+                      />
+                      <button type="submit" className="btn-mini btn-green">
+                        Save
+                      </button>
+                    </form>
+                  )}
+
+                  <div className="giveaway-gate-row">
+                    <button
+                      className={`btn-chunky ${entriesOpen ? 'btn-green' : 'btn-slate'}`}
+                      onClick={() => setEntriesOpen((o) => !o)}
+                    >
+                      {entriesOpen ? <Unlock size={15} /> : <Lock size={15} />}
+                      {entriesOpen ? 'Giveaway Entries: OPEN' : 'Giveaway Entries: CLOSED'}
+                    </button>
+                  </div>
+
+                  <p className="hint-text">
+                    Viewers type <code>{settings.giveawayCommand} RobloxUsername</code> to enter.
+                    Duplicate Roblox names &amp; YouTube accounts are blocked.
+                  </p>
+                </div>
+
+                <div className="panel-box">
+                  <div className="panel-box-head">
+                    <h3>Simulated Chat (Testing)</h3>
+                    <button className="btn-mini btn-teal" onClick={addSimulatedBatch}>
+                      +6 Viewers
+                    </button>
+                  </div>
+                  <form className="sim-form" onSubmit={sendSimChat}>
+                    <input
+                      type="text"
+                      placeholder="YT Account"
+                      value={simAuthor}
+                      onChange={(e) => setSimAuthor(e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      placeholder="!giveaway RobloxPlayer123"
+                      value={simText}
+                      onChange={(e) => setSimText(e.target.value)}
+                    />
+                    <button type="submit" className="btn-chunky btn-blue">
+                      Send
+                    </button>
+                  </form>
+                </div>
+
+                <div className="chat-feed">
+                  {chatMessages.length === 0 ? (
+                    <p className="empty-mini">Live &amp; simulated chat messages appear here.</p>
+                  ) : (
+                    chatMessages.map((m) => (
+                      <div
+                        key={m.id}
+                        className={`chat-line ${m.registeredUsername ? 'chat-joined' : ''}`}
+                      >
+                        <span className="chat-user">{m.authorName}:</span>{' '}
+                        <span className="chat-text">{m.text}</span>
+                        {m.registeredUsername && (
+                          <span className="joined-pill">+{m.registeredUsername}</span>
+                        )}
+                        {m.rejectedReason && (
+                          <span className="rejected-pill">{m.rejectedReason}</span>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {sideTab === 'roster' && (
+              <div className="panel-stack">
+                <form className="input-row" onSubmit={addManualParticipant}>
+                  <input
+                    type="text"
+                    placeholder="Add Roblox username manually..."
+                    value={manualName}
+                    onChange={(e) => setManualName(e.target.value)}
+                  />
+                  <button type="submit" className="btn-chunky btn-green">
+                    <UserPlus size={15} />
+                    Add
+                  </button>
+                </form>
+
+                <div className="roster-toolbar">
+                  <button className="btn-mini btn-indigo" onClick={rerollAllPets}>
+                    <Shuffle size={13} />
+                    Reroll All Pets
+                  </button>
+                  <button
+                    className="btn-mini btn-red"
+                    onClick={() => setParticipants([])}
+                    disabled={participants.length === 0}
+                  >
+                    <Trash2 size={13} />
+                    Clear All
+                  </button>
+                </div>
+
+                <div className="roster-list">
+                  {participants.length === 0 ? (
+                    <p className="empty-mini">No participants yet.</p>
+                  ) : (
+                    participants.map((p) => (
+                      <div key={p.id} className="roster-row">
+                        <PetSprite pet={p.pet} variant={p.variant} size={40} showBadge />
+                        <div className="roster-info">
+                          <strong>{p.displayName}</strong>
+                          <span>
+                            {p.variant !== 'Normal' ? `${p.variant} ` : ''}
+                            {p.pet.name}
+                            {p.youtubeDisplayName ? ` • YT: ${p.youtubeDisplayName}` : ''}
+                          </span>
+                        </div>
+                        <div className="roster-actions">
+                          <button
+                            className="btn-mini btn-slate"
+                            onClick={() => {
+                              setAssignTargetId(p.id);
+                              setLibraryOpen(true);
+                            }}
+                          >
+                            Pet
+                          </button>
+                          <button
+                            className="btn-mini btn-red"
+                            onClick={() =>
+                              setParticipants((prev) => prev.filter((item) => item.id !== p.id))
+                            }
+                            aria-label={`Remove ${p.displayName}`}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {sideTab === 'settings' && (
+              <div className="panel-stack settings-form">
+                <label className="field">
+                  <span>Max Participants</span>
+                  <input
+                    type="number"
+                    min={2}
+                    max={100}
+                    value={settings.maxParticipants}
+                    onChange={(e) =>
+                      setSettings((s) => ({
+                        ...s,
+                        maxParticipants: Math.max(2, Math.min(100, Number(e.target.value) || 40)),
+                      }))
+                    }
+                  />
+                </label>
+
+                <label className="field">
+                  <span>Giveaway Command</span>
+                  <input
+                    type="text"
+                    value={settings.giveawayCommand}
+                    onChange={(e) =>
+                      setSettings((s) => ({ ...s, giveawayCommand: e.target.value }))
+                    }
+                  />
+                </label>
+
+                <label className="field">
+                  <span>Game Speed</span>
+                  <select
+                    value={settings.gameSpeed}
+                    onChange={(e) =>
+                      setSettings((s) => ({
+                        ...s,
+                        gameSpeed: e.target.value as GameSettings['gameSpeed'],
+                      }))
+                    }
+                  >
+                    <option value="normal">Normal</option>
+                    <option value="fast">Fast</option>
+                    <option value="turbo">Turbo</option>
+                  </select>
+                </label>
+
+                <label className="field">
+                  <span>Round Duration (Diamond Rush, sec)</span>
+                  <input
+                    type="number"
+                    min={4}
+                    max={30}
+                    value={settings.roundDurationSec}
+                    onChange={(e) =>
+                      setSettings((s) => ({
+                        ...s,
+                        roundDurationSec: Math.max(4, Math.min(30, Number(e.target.value) || 7)),
+                      }))
+                    }
+                  />
+                </label>
+
+                <label className="field">
+                  <span>Lucky Tiles Grid Size</span>
+                  <select
+                    value={settings.tileGridSize}
+                    onChange={(e) =>
+                      setSettings((s) => ({ ...s, tileGridSize: Number(e.target.value) }))
+                    }
+                  >
+                    <option value={4}>4 x 4</option>
+                    <option value={5}>5 x 5</option>
+                    <option value={6}>6 x 6</option>
+                  </select>
+                </label>
+
+                <label className="check-field">
+                  <input
+                    type="checkbox"
+                    checked={settings.allowHugeInRandom}
+                    onChange={(e) =>
+                      setSettings((s) => ({ ...s, allowHugeInRandom: e.target.checked }))
+                    }
+                  />
+                  <span>Include Huge pets in random rolls</span>
+                </label>
+
+                <label className="check-field">
+                  <input
+                    type="checkbox"
+                    checked={settings.allowTitanicInRandom}
+                    onChange={(e) =>
+                      setSettings((s) => ({ ...s, allowTitanicInRandom: e.target.checked }))
+                    }
+                  />
+                  <span>Include Titanic pets in random rolls</span>
+                </label>
+
+                <label className="check-field">
+                  <input
+                    type="checkbox"
+                    checked={settings.obsTransparentBg}
+                    onChange={(e) =>
+                      setSettings((s) => ({ ...s, obsTransparentBg: e.target.checked }))
+                    }
+                  />
+                  <span>OBS Stage Transparent Background</span>
+                </label>
+
+                <label className="field">
+                  <span>Sound Volume ({Math.round(settings.soundVolume * 100)}%)</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={settings.soundVolume}
+                    onChange={(e) =>
+                      setSettings((s) => ({ ...s, soundVolume: Number(e.target.value) }))
+                    }
+                  />
+                </label>
+              </div>
+            )}
+
+            {sideTab === 'history' && (
+              <div className="panel-stack">
+                <div className="roster-toolbar">
+                  <span>{history.length} Matches Recorded</span>
+                  <button
+                    className="btn-mini btn-red"
+                    onClick={() => setHistory([])}
+                    disabled={history.length === 0}
+                  >
+                    Clear History
+                  </button>
+                </div>
+
+                <div className="history-list">
+                  {history.length === 0 ? (
+                    <p className="empty-mini">Completed minigames will be logged here.</p>
+                  ) : (
+                    history.map((h) => (
+                      <div key={h.id} className="history-row">
+                        <div className="history-top">
+                          <span className="history-game">{h.game.toUpperCase()}</span>
+                          <span className="history-time">
+                            {new Date(h.timestamp).toLocaleTimeString()}
+                          </span>
+                        </div>
+                        <strong>{h.winnerUsername}</strong> won{' '}
+                        {h.prize ? <em>({h.prize})</em> : null}
+                        <div className="history-detail">{h.details}</div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </aside>
+      </main>
+
+      <footer className="app-footer">
+        <span>
+          PS99 Stream Arcade is an unofficial fan project using fictional in-game rewards only. Pet
+          data &amp; artwork sourced from the BIG Games PS99 Public API.
+        </span>
+      </footer>
+
+      {libraryOpen && (
+        <PetLibraryModal
+          pets={pets}
+          onClose={() => {
+            setLibraryOpen(false);
+            setAssignTargetId(null);
+          }}
+          targetUsername={assignTarget?.displayName || null}
+          onSelectPet={
+            assignTargetId
+              ? assignPetToParticipant
+              : (pet, variant) => {
+                  const name = `Guest${Math.floor(100 + Math.random() * 899)}`;
+                  setParticipants((prev) => [
+                    ...prev,
+                    {
+                      id: `${name}-${Date.now()}`,
+                      username: name.toLowerCase(),
+                      displayName: name,
+                      pet,
+                      variant,
+                      joinedAt: Date.now(),
+                      source: 'manual',
+                    },
+                  ]);
+                  sound.playJoin();
+                }
+          }
+        />
+      )}
+    </div>
+  );
+};
+
+export default App;
