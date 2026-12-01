@@ -5,10 +5,10 @@ import {
   Copy,
   Disc,
   ExternalLink,
+  Eye,
   Gem,
   Gift,
   Grid,
-  Hammer,
   History,
   KeyRound,
   Lock,
@@ -43,12 +43,12 @@ import { PetSprite } from './components/PetSprite';
 import { PetLibraryModal } from './components/PetLibraryModal';
 import { StageView } from './components/StageView';
 import { CaseOpening } from './games/CaseOpening';
+import { HugeHideAndSeek } from './games/HugeHideAndSeek';
 import { PetPlinko } from './games/PetPlinko';
 import { PetCrash } from './games/PetCrash';
 import { PetWheel } from './games/PetWheel';
 import { LuckyTiles } from './games/LuckyTiles';
 import { DiamondRush } from './games/DiamondRush';
-import { ChestBreakers } from './games/ChestBreakers';
 import { extractGiveawayRobloxUsername } from './utils/chatIntegration';
 import { pickRandomPet } from './utils/petHelpers';
 import { sound } from './utils/sound';
@@ -72,12 +72,12 @@ const DEFAULT_SETTINGS: GameSettings = {
 
 const GAMES: Array<{ id: MinigameId; label: string; icon: React.ReactNode }> = [
   { id: 'cases', label: 'Case Battles', icon: <PackageOpen size={16} /> },
+  { id: 'hide-and-seek', label: 'Huge Hide & Seek', icon: <Eye size={16} /> },
   { id: 'pet-plinko', label: 'Pet Plinko', icon: <CircleDot size={16} /> },
   { id: 'pet-crash', label: 'Pet Crash', icon: <TrendingUp size={16} /> },
   { id: 'pet-wheel', label: 'Pet Wheel', icon: <Disc size={16} /> },
   { id: 'lucky-tiles', label: 'Lucky Mines', icon: <Grid size={16} /> },
   { id: 'diamond-rush', label: 'Diamond Rush', icon: <Gem size={16} /> },
-  { id: 'chest-breakers', label: 'Chest Breakers', icon: <Hammer size={16} /> },
 ];
 
 const SIM_ROBLOX_NAMES = [
@@ -611,6 +611,8 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
     switch (activeGame) {
       case 'cases':
         return <CaseOpening {...props} />;
+      case 'hide-and-seek':
+        return <HugeHideAndSeek {...props} />;
       case 'pet-plinko':
         return <PetPlinko {...props} />;
       case 'pet-crash':
@@ -621,8 +623,6 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
         return <LuckyTiles {...props} />;
       case 'diamond-rush':
         return <DiamondRush {...props} />;
-      case 'chest-breakers':
-        return <ChestBreakers {...props} />;
     }
   };
 

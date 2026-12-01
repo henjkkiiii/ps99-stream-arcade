@@ -24,7 +24,9 @@ export const PetCrash: React.FC<MinigameProps> = ({
   const [status, setStatus] = useState<'idle' | 'flying' | 'crashed'>('idle');
   const [roundNum, setRoundNum] = useState(0);
   const [riders, setRiders] = useState<CrashRider[]>([]);
-  const [announcement, setAnnouncement] = useState('');
+  const [announcement, setAnnouncement] = useState(
+    'Pets ride the multiplier rocket & cash out before it crashes — 1 busted/lowest rider is eliminated each flight!'
+  );
   const [winner, setWinner] = useState<Participant | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

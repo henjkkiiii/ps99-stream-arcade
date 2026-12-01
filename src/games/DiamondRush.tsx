@@ -53,7 +53,9 @@ export const DiamondRush: React.FC<MinigameProps> = ({
   const [roundNum, setRoundNum] = useState(0);
   const [timeLeft, setTimeLeft] = useState(0);
   const [aliveCount, setAliveCount] = useState(participants.length);
-  const [announcement, setAnnouncement] = useState('');
+  const [announcement, setAnnouncement] = useState(
+    'Pets race to collect glowing diamonds — the lowest collector each round (red ring) is eliminated!'
+  );
   const [winner, setWinner] = useState<Participant | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

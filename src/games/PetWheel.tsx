@@ -27,7 +27,9 @@ export const PetWheel: React.FC<MinigameProps> = ({
   const [mode, setMode] = useState<'elim' | 'instant'>('elim');
   const [activeList, setActiveList] = useState<Participant[]>(participants);
   const [status, setStatus] = useState<'idle' | 'spinning' | 'finished'>('idle');
-  const [announcement, setAnnouncement] = useState('');
+  const [announcement, setAnnouncement] = useState(
+    'Spin the wheel — whoever the gold pointer lands on is eliminated until 1 winner remains!'
+  );
   const [winner, setWinner] = useState<Participant | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

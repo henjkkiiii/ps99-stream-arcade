@@ -40,7 +40,9 @@ export const PetPlinko: React.FC<MinigameProps> = ({
   const [status, setStatus] = useState<'idle' | 'dropping' | 'finished'>('idle');
   const [roundNum, setRoundNum] = useState(0);
   const [aliveIds, setAliveIds] = useState<string[]>([]);
-  const [announcement, setAnnouncement] = useState('');
+  const [announcement, setAnnouncement] = useState(
+    'All pets drop down the Plinko pyramid each round — lowest multiplier is eliminated until 1 remains!'
+  );
   const [winner, setWinner] = useState<Participant | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

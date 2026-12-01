@@ -2,12 +2,12 @@ export type PetVariant = 'Normal' | 'Golden' | 'Rainbow' | 'Shiny';
 
 export type MinigameId =
   | 'cases'
+  | 'hide-and-seek'
   | 'pet-plinko'
   | 'pet-crash'
   | 'pet-wheel'
   | 'lucky-tiles'
-  | 'diamond-rush'
-  | 'chest-breakers';
+  | 'diamond-rush';
 
 export interface PetRecord {
   id: string;

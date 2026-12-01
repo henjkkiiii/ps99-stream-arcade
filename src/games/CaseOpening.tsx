@@ -73,7 +73,9 @@ export const CaseOpening: React.FC<MinigameProps> = ({
   const [currentRound, setCurrentRound] = useState(0);
   const [lanes, setLanes] = useState<CaseLane[]>([]);
   const [status, setStatus] = useState<'idle' | 'spinning' | 'finished'>('idle');
-  const [announcement, setAnnouncement] = useState('');
+  const [announcement, setAnnouncement] = useState(
+    'Open PS99 cases across multiple rounds — highest total Gem Value wins the streamer prize!'
+  );
   const [winner, setWinner] = useState<Participant | null>(null);
 
   const rafRef = useRef<number | null>(null);

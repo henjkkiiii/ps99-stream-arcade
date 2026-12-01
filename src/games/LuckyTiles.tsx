@@ -30,7 +30,9 @@ export const LuckyTiles: React.FC<MinigameProps> = ({
   const [players, setPlayers] = useState<TilePlayer[]>([]);
   const [status, setStatus] = useState<'idle' | 'playing' | 'finished'>('idle');
   const [roundNum, setRoundNum] = useState(0);
-  const [announcement, setAnnouncement] = useState('');
+  const [announcement, setAnnouncement] = useState(
+    'Pets hop across tiles — glowing warning tiles disappear and eliminate anyone standing on them!'
+  );
   const [winner, setWinner] = useState<Participant | null>(null);
   const timerRef = useRef<number | null>(null);
   const lastCmdRef = useRef<number>(0);
