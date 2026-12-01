@@ -247,7 +247,7 @@ export const PetPlinko: React.FC<MinigameProps> = ({
     setAnnouncement('Dropping all pets — Highest Multiplier wins!');
 
     dropsRef.current = participants.map((p, i) => {
-      const path = Array.from({ length: ROWS }, () => (Math.random() < 0.5 ? 0 : 1));
+      const path: number[] = Array.from({ length: ROWS }, () => (Math.random() < 0.5 ? 0 : 1));
       const bucketIdx = path.reduce((a, b) => a + b, 0);
       return {
         participant: p,
