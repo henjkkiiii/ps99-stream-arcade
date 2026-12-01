@@ -672,9 +672,10 @@ h4 {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 12px;
+  align-content: start;
 }
 
 .case-lane {
@@ -733,11 +734,41 @@ h4 {
   top: 0;
   bottom: 0;
   left: 50%;
-  width: 3px;
+  width: 4px;
   transform: translateX(-50%);
   background: var(--gold);
-  box-shadow: 0 0 12px var(--gold);
-  z-index: 5;
+  box-shadow: 0 0 16px var(--gold), 0 0 6px #ffffff;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.case-center-pin::before,
+.case-center-pin::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+}
+
+.case-center-pin::before {
+  top: 0;
+  border-top: 10px solid var(--gold);
+}
+
+.case-center-pin::after {
+  bottom: 0;
+  border-bottom: 10px solid var(--gold);
+}
+
+.case-tile-winner {
+  border-color: var(--gold) !important;
+  box-shadow: 0 0 18px rgba(255, 197, 49, 0.55), inset 0 0 12px rgba(255, 197, 49, 0.2);
+  transform: scale(1.06);
+  z-index: 4;
 }
 
 .case-reel-track {

@@ -15,7 +15,12 @@ export function getPetImageUrl(pet: PetRecord, variant: PetVariant = 'Normal'): 
     variant === 'Golden' && pet.goldenThumbnailId
       ? pet.goldenThumbnailId
       : pet.thumbnailId || pet.goldenThumbnailId;
-  return id ? `/api/image/${id}` : null;
+  if (!id) return null;
+  const token =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('token')
+      : null;
+  return token ? `/api/image/${id}?token=${encodeURIComponent(token)}` : `/api/image/${id}`;
 }
 
 export function getRarityColor(pet: PetRecord): string {

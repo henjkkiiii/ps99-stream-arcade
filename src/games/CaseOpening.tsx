@@ -84,6 +84,14 @@ export const CaseOpening: React.FC<MinigameProps> = ({
   const speedMult = settings.gameSpeed === 'turbo' ? 0.45 : settings.gameSpeed === 'fast' ? 0.7 : 1;
   const activeCrate = CRATES.find((c) => c.id === crateId) || CRATES[1];
 
+  // Curated 24-pet pool per crate so images cache & load 100% reliably (no rate-limit initials!)
+  const cratePool = React.useMemo(() => {
+    const normals = pets.filter((p) => !p.huge && !p.titanic && p.thumbnailId).slice(0, 14);
+    const huges = pets.filter((p) => p.huge && p.thumbnailId).slice(0, 8);
+    const titanics = pets.filter((p) => p.titanic && p.thumbnailId).slice(0, 4);
+    return { normals, huges, titanics };
+  }, [pets]);
+
   const getPetGemValue = (pet: PetRecord, variant: PetVariant): number => {
     const baseRap = rap[pet.name.toLowerCase()];
     let base = baseRap;
@@ -109,17 +117,24 @@ export const CaseOpening: React.FC<MinigameProps> = ({
     let tier: CaseDrop['tier'] = 'normal';
 
     if (roll < activeCrate.titanicChance) {
-      pool = pets.filter((p) => p.titanic);
+      pool = cratePool.titanics;
       tier = 'titanic';
     } else if (roll < activeCrate.titanicChance + activeCrate.hugeChance) {
-      pool = pets.filter((p) => p.huge);
+      pool = cratePool.huges;
       tier = 'huge';
     } else {
-      pool = pets.filter((p) => !p.huge && !p.titanic);
+      pool = cratePool.normals;
       tier = 'normal';
     }
 
-    const activePool = pool.length > 0 ? pool : pets.length > 0 ? pets : [FALLBACK_PET];
+    const activePool =
+      pool.length > 0
+        ? pool
+        : cratePool.normals.length > 0
+          ? cratePool.normals
+          : pets.length > 0
+            ? pets.slice(0, 20)
+            : [FALLBACK_PET];
     const pet = activePool[Math.floor(Math.random() * activePool.length)];
     const variant = pickRandomVariant();
     return {
@@ -131,7 +146,7 @@ export const CaseOpening: React.FC<MinigameProps> = ({
   };
 
   const buildStrip = (winDrop: CaseDrop): CaseDrop[] => {
-    const rares = pets.filter((p) => p.huge || p.titanic);
+    const rares = [...cratePool.huges, ...cratePool.titanics];
     const addNearMiss = winDrop.tier === 'normal' && rares.length > 0 && Math.random() < 0.68;
     const nearIdx = Math.random() < 0.5 ? WIN_IDX - 1 : WIN_IDX + 1;
 
@@ -396,7 +411,12 @@ export const CaseOpening: React.FC<MinigameProps> = ({
                     style={{ transform: `translate3d(-${lane.offsetPx}px, 0, 0)` }}
                   >
                     {lane.strip.map((item, idx) => (
-                      <div key={idx} className={`case-tile tier-border-${item.tier}`}>
+                      <div
+                        key={idx}
+                        className={`case-tile tier-border-${item.tier} ${
+                          lane.settled && idx === WIN_IDX ? 'case-tile-winner' : ''
+                        }`}
+                      >
                         <PetSprite pet={item.pet} variant={item.variant} size={50} />
                         <span className="case-tile-name">{item.pet.name}</span>
                         <span className="case-tile-gem">{formatGems(item.gemValue)}</span>
