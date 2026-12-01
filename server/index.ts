@@ -2,10 +2,33 @@ import express from 'express';
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 
 const PORT = Number(process.env.PORT || 3001);
 const ROOT_DIR = path.resolve(__dirname, '..');
+
+// Load .env if present (never committed to git)
+const ENV_FILE = path.join(ROOT_DIR, '.env');
+if (fs.existsSync(ENV_FILE)) {
+  const lines = fs.readFileSync(ENV_FILE, 'utf-8').split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq === -1) continue;
+    const k = trimmed.slice(0, eq).trim();
+    const v = trimmed.slice(eq + 1).trim();
+    if (k && !(k in process.env)) {
+      process.env[k] = v;
+    }
+  }
+}
+
+const SITE_PASSWORD = (process.env.SITE_PASSWORD || '').trim() || crypto.randomBytes(12).toString('base64url');
+const OBS_TOKEN = (process.env.OBS_TOKEN || '').trim() || crypto.randomBytes(16).toString('hex');
+const SESSION_SECRET = crypto.createHash('sha256').update(`${SITE_PASSWORD}:${OBS_TOKEN}`).digest();
+
 const CACHE_DIR = path.join(ROOT_DIR, '.cache');
 const IMAGE_CACHE_DIR = path.join(CACHE_DIR, 'images');
 const PETS_CACHE_FILE = path.join(CACHE_DIR, 'pets.json');
@@ -201,8 +224,99 @@ async function fetchEggs(forceRefresh = false): Promise<EggRecord[]> {
 const app = express();
 app.use(express.json({ limit: '2mb' }));
 
+function parseCookies(cookieHeader: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!cookieHeader) return out;
+  for (const part of cookieHeader.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq === -1) continue;
+    out[part.slice(0, eq).trim()] = decodeURIComponent(part.slice(eq + 1).trim());
+  }
+  return out;
+}
+
+function createSessionToken(): string {
+  const exp = String(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(exp).digest('hex');
+  return `${exp}.${sig}`;
+}
+
+function verifySessionToken(token: string | undefined): boolean {
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [exp, sig] = parts;
+  if (Number(exp) < Date.now()) return false;
+  const expected = crypto.createHmac('sha256', SESSION_SECRET).update(exp).digest('hex');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function safeEqual(aStr: string, bStr: string): boolean {
+  const a = Buffer.from(aStr);
+  const b = Buffer.from(bStr);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function isStreamerAuthenticated(req: express.Request): boolean {
+  const cookies = parseCookies(req.headers.cookie);
+  return verifySessionToken(cookies.ps99_session);
+}
+
+function isObsTokenValid(token: unknown): boolean {
+  return typeof token === 'string' && token.length > 0 && safeEqual(token, OBS_TOKEN);
+}
+
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, cachedPets: memoryPets?.length ?? 0, cachedEggs: memoryEggs?.length ?? 0 });
+  res.json({ ok: true });
+});
+
+app.get('/api/auth/status', (req, res) => {
+  const authed = isStreamerAuthenticated(req);
+  const obsOk = isObsTokenValid(req.query.token);
+  res.json({
+    authenticated: authed,
+    obsAuthorized: authed || obsOk,
+    obsToken: authed ? OBS_TOKEN : undefined,
+  });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!safeEqual(password, SITE_PASSWORD)) {
+    res.status(401).json({ error: 'Incorrect password' });
+    return;
+  }
+  const token = createSessionToken();
+  res.setHeader(
+    'Set-Cookie',
+    `ps99_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`
+  );
+  res.json({ ok: true, obsToken: OBS_TOKEN });
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  res.setHeader('Set-Cookie', 'ps99_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+  res.json({ ok: true });
+});
+
+// Protect all /api/* routes except /api/health and /api/auth/*
+app.use('/api', (req, res, next) => {
+  if (req.path === '/health' || req.path.startsWith('/auth/')) {
+    return next();
+  }
+  if (isStreamerAuthenticated(req)) {
+    return next();
+  }
+  const obsToken = req.query.token || req.headers['x-obs-token'];
+  const isStageAssetRoute =
+    req.method === 'GET' &&
+    (req.path === '/pets' || req.path === '/eggs' || req.path.startsWith('/image/'));
+  if (isStageAssetRoute && isObsTokenValid(obsToken)) {
+    return next();
+  }
+  res.status(401).json({ error: 'Authentication required' });
 });
 
 app.get('/api/pets', async (req, res) => {
@@ -577,7 +691,15 @@ app.post('/api/youtube/disconnect', (_req, res) => {
   res.json({ ok: true });
 });
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  const cookies = parseCookies(req.headers.cookie);
+  const urlObj = new URL(req.url || '/ws', 'http://localhost');
+  const obsToken = urlObj.searchParams.get('token');
+  if (!verifySessionToken(cookies.ps99_session) && !isObsTokenValid(obsToken)) {
+    ws.close(1008, 'Unauthorized');
+    return;
+  }
+
   if (latestSyncPayload) {
     ws.send(latestSyncPayload);
   }

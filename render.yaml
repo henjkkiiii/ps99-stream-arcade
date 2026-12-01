@@ -10,3 +10,7 @@ services:
         value: production
       - key: YOUTUBE_API_KEY
         sync: false
+      - key: SITE_PASSWORD
+        sync: false
+      - key: OBS_TOKEN
+        generateValue: true

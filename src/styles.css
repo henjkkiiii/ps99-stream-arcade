@@ -1945,3 +1945,49 @@ h4 {
   gap: 2px;
   z-index: 4;
 }
+
+/* Streamer Password Gate */
+.auth-gate-screen {
+  width: 100vw;
+  height: 100vh;
+  background: #e2e8f0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.auth-gate-card {
+  background: #ffffff;
+  border: 4px solid #334155;
+  border-radius: 22px;
+  padding: 28px 30px;
+  width: min(380px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  box-shadow: 0 10px 0 #cbd5e1;
+}
+
+.auth-gate-card input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 2px solid #cbd5e1;
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.auth-gate-card .btn-chunky {
+  width: 100%;
+}
+
+.auth-error {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #dc2626;
+}

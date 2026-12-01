@@ -46,7 +46,10 @@ export const StageView: React.FC<StageViewProps> = ({ pets, eggs }) => {
 
   useEffect(() => {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${proto}//${window.location.host}/ws`;
+    const tokenParam = new URLSearchParams(window.location.search).get('token');
+    const wsUrl = tokenParam
+      ? `${proto}//${window.location.host}/ws?token=${encodeURIComponent(tokenParam)}`
+      : `${proto}//${window.location.host}/ws`;
     let ws: WebSocket | null = null;
     let reconnectTimer: number | null = null;
 

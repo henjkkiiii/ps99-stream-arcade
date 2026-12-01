@@ -121,14 +121,38 @@ export function App() {
     window.location.pathname === '/stage' ||
     new URLSearchParams(window.location.search).get('view') === 'stage';
 
+  const stageToken = new URLSearchParams(window.location.search).get('token');
+
+  const [authState, setAuthState] = useState<'checking' | 'locked' | 'unlocked'>('checking');
+  const [obsToken, setObsToken] = useState<string>('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [authError, setAuthError] = useState('');
+
   const [pets, setPets] = useState<PetRecord[]>([]);
   const [eggs, setEggs] = useState<EggRecord[]>([]);
   const [dbStatus, setDbStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
   useEffect(() => {
+    const query = stageToken ? `?token=${encodeURIComponent(stageToken)}` : '';
+    fetch(`/api/auth/status${query}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (isStageRoute ? d.obsAuthorized : d.authenticated) {
+          if (d.obsToken) setObsToken(d.obsToken);
+          setAuthState('unlocked');
+        } else {
+          setAuthState('locked');
+        }
+      })
+      .catch(() => setAuthState('locked'));
+  }, [isStageRoute, stageToken]);
+
+  useEffect(() => {
+    if (authState !== 'unlocked') return;
+    const tokenQ = isStageRoute && stageToken ? `?token=${encodeURIComponent(stageToken)}` : '';
     Promise.all([
-      fetch('/api/pets').then((r) => r.json()),
-      fetch('/api/eggs').then((r) => r.json()),
+      fetch(`/api/pets${tokenQ}`).then((r) => r.json()),
+      fetch(`/api/eggs${tokenQ}`).then((r) => r.json()),
     ])
       .then(([pJson, eJson]) => {
         if (Array.isArray(pJson?.data)) setPets(pJson.data);
@@ -138,22 +162,101 @@ export function App() {
       .catch(() => {
         setDbStatus('error');
       });
-  }, []);
+  }, [authState, isStageRoute, stageToken]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: passwordInput }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAuthError(data?.error || 'Incorrect password');
+        return;
+      }
+      if (data?.obsToken) setObsToken(data.obsToken);
+      setPasswordInput('');
+      setAuthState('unlocked');
+    } catch {
+      setAuthError('Connection failed');
+    }
+  };
+
+  const handleLogout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    setObsToken('');
+    setAuthState('locked');
+  };
+
+  if (authState === 'checking') {
+    return (
+      <div className="auth-gate-screen">
+        <div className="auth-gate-card">
+          <div className="brand-logo">PS99</div>
+          <h2>Checking Access...</h2>
+        </div>
+      </div>
+    );
+  }
+
+  if (authState === 'locked') {
+    return (
+      <div className="auth-gate-screen">
+        <form className="auth-gate-card" onSubmit={handleLogin}>
+          <div className="brand-logo">PS99</div>
+          <h2>Streamer Access Only</h2>
+          <p className="hint-text">Enter the streamer password to unlock PS99 Stream Arcade.</p>
+          <input
+            type="password"
+            placeholder="Enter password..."
+            value={passwordInput}
+            onChange={(e) => setPasswordInput(e.target.value)}
+            autoFocus
+          />
+          {authError && <p className="auth-error">{authError}</p>}
+          <button type="submit" className="btn-chunky btn-blue">
+            <Lock size={16} />
+            Unlock Site
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   if (isStageRoute) {
     return <StageView pets={pets} eggs={eggs} />;
   }
 
-  return <ControlPanel pets={pets} eggs={eggs} dbStatus={dbStatus} />;
+  return (
+    <ControlPanel
+      pets={pets}
+      eggs={eggs}
+      dbStatus={dbStatus}
+      obsToken={obsToken}
+      onLogout={handleLogout}
+    />
+  );
 }
 
 interface ControlPanelProps {
   pets: PetRecord[];
   eggs: EggRecord[];
   dbStatus: 'loading' | 'ready' | 'error';
+  obsToken: string;
+  onLogout: () => void;
 }
 
-const ControlPanel: React.FC<ControlPanelProps> = ({ pets, eggs, dbStatus }) => {
+const ControlPanel: React.FC<ControlPanelProps> = ({
+  pets,
+  eggs,
+  dbStatus,
+  obsToken,
+  onLogout,
+}) => {
   const [activeGame, setActiveGame] = useState<MinigameId>('egg-hatching');
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [settings, setSettings] = useState<GameSettings>(loadSettings);
@@ -476,7 +579,9 @@ const ControlPanel: React.FC<ControlPanelProps> = ({ pets, eggs, dbStatus }) => 
     setLastCommand({ type, nonce: Date.now() + Math.random() });
   };
 
-  const obsUrl = `${window.location.origin}/stage`;
+  const obsUrl = obsToken
+    ? `${window.location.origin}/stage?token=${encodeURIComponent(obsToken)}`
+    : `${window.location.origin}/stage`;
 
   const copyObsUrl = () => {
     navigator.clipboard.writeText(obsUrl).then(() => {
@@ -565,7 +670,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({ pets, eggs, dbStatus }) => 
           </button>
 
           <a
-            href="/stage"
+            href={obsUrl}
             target="_blank"
             rel="noreferrer"
             className="btn-chunky btn-slate"
@@ -581,6 +686,15 @@ const ControlPanel: React.FC<ControlPanelProps> = ({ pets, eggs, dbStatus }) => 
             aria-label="Toggle sound"
           >
             {settings.soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
+          </button>
+
+          <button
+            className="btn-icon-round"
+            onClick={onLogout}
+            title="Lock Site"
+            aria-label="Lock Site"
+          >
+            <Lock size={18} />
           </button>
         </div>
       </header>
