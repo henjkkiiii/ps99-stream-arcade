@@ -14,6 +14,7 @@ import {
   Lock,
   MessageSquare,
   Mountain,
+  PackageOpen,
   Play,
   Radio,
   RotateCcw,
@@ -42,7 +43,7 @@ import {
 import { PetSprite } from './components/PetSprite';
 import { PetLibraryModal } from './components/PetLibraryModal';
 import { StageView } from './components/StageView';
-import { EggHatching } from './games/EggHatching';
+import { CaseOpening } from './games/CaseOpening';
 import { TitanicSays } from './games/TitanicSays';
 import { DiamondRush } from './games/DiamondRush';
 import { LuckyTiles } from './games/LuckyTiles';
@@ -71,7 +72,7 @@ const DEFAULT_SETTINGS: GameSettings = {
 };
 
 const GAMES: Array<{ id: MinigameId; label: string; icon: React.ReactNode }> = [
-  { id: 'egg-hatching', label: 'Egg Hatching', icon: <Sparkles size={16} /> },
+  { id: 'cases', label: 'Case Opening', icon: <PackageOpen size={16} /> },
   { id: 'titanic-says', label: 'Titanic Says', icon: <Crown size={16} /> },
   { id: 'diamond-rush', label: 'Diamond Rush', icon: <Gem size={16} /> },
   { id: 'lucky-tiles', label: 'Lucky Tiles', icon: <Grid size={16} /> },
@@ -130,6 +131,7 @@ export function App() {
 
   const [pets, setPets] = useState<PetRecord[]>([]);
   const [eggs, setEggs] = useState<EggRecord[]>([]);
+  const [rap, setRap] = useState<Record<string, number>>({});
   const [dbStatus, setDbStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
   useEffect(() => {
@@ -153,10 +155,12 @@ export function App() {
     Promise.all([
       fetch(`/api/pets${tokenQ}`).then((r) => r.json()),
       fetch(`/api/eggs${tokenQ}`).then((r) => r.json()),
+      fetch(`/api/rap${tokenQ}`).then((r) => r.json()).catch(() => ({ data: {} })),
     ])
-      .then(([pJson, eJson]) => {
+      .then(([pJson, eJson, rJson]) => {
         if (Array.isArray(pJson?.data)) setPets(pJson.data);
         if (Array.isArray(eJson?.data)) setEggs(eJson.data);
+        if (rJson?.data && typeof rJson.data === 'object') setRap(rJson.data);
         setDbStatus('ready');
       })
       .catch(() => {
@@ -228,13 +232,14 @@ export function App() {
   }
 
   if (isStageRoute) {
-    return <StageView pets={pets} eggs={eggs} />;
+    return <StageView pets={pets} eggs={eggs} rap={rap} />;
   }
 
   return (
     <ControlPanel
       pets={pets}
       eggs={eggs}
+      rap={rap}
       dbStatus={dbStatus}
       obsToken={obsToken}
       onLogout={handleLogout}
@@ -245,6 +250,7 @@ export function App() {
 interface ControlPanelProps {
   pets: PetRecord[];
   eggs: EggRecord[];
+  rap: Record<string, number>;
   dbStatus: 'loading' | 'ready' | 'error';
   obsToken: string;
   onLogout: () => void;
@@ -253,11 +259,12 @@ interface ControlPanelProps {
 const ControlPanel: React.FC<ControlPanelProps> = ({
   pets,
   eggs,
+  rap,
   dbStatus,
   obsToken,
   onLogout,
 }) => {
-  const [activeGame, setActiveGame] = useState<MinigameId>('egg-hatching');
+  const [activeGame, setActiveGame] = useState<MinigameId>('cases');
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [settings, setSettings] = useState<GameSettings>(loadSettings);
   const [history, setHistory] = useState<GameHistoryEntry[]>(loadHistory);
@@ -596,14 +603,15 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
       settings,
       pets,
       eggs,
+      rap,
       command: lastCommand,
       isStage: false,
       onGameEnd: recordGameEnd,
     };
 
     switch (activeGame) {
-      case 'egg-hatching':
-        return <EggHatching {...props} />;
+      case 'cases':
+        return <CaseOpening {...props} />;
       case 'titanic-says':
         return <TitanicSays {...props} />;
       case 'diamond-rush':
@@ -622,95 +630,86 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
   const assignTarget = participants.find((p) => p.id === assignTargetId);
 
   return (
-    <div className="app-shell">
-      <header className="top-navbar">
-        <div className="brand-block">
-          <div className="brand-logo">PS99</div>
-          <div>
-            <h1>Stream Arcade</h1>
-            <span className="unofficial-badge">
-              Unofficial Fan Project •{' '}
-              {dbStatus === 'ready'
-                ? `${pets.length.toLocaleString()} Pets`
-                : dbStatus === 'loading'
-                  ? 'Loading BIG Games DB...'
-                  : 'Offline Fallback'}
-            </span>
+    <div className="casino-shell">
+      <aside className="left-sidebar">
+        <div className="sidebar-logo">
+          <div className="logo-gem-wrap">
+            <Gem size={18} />
+          </div>
+          <div className="logo-text">
+            <span className="logo-title">PS99</span>
+            <span className="logo-99">ARCADE</span>
           </div>
         </div>
 
-        <nav className="game-switcher" aria-label="Minigames">
-          {GAMES.map((g) => (
+        <div className="sidebar-scroll">
+          <div className="sidebar-section">
+            <div className="sidebar-heading">Minigames</div>
+            {GAMES.map((g) => (
+              <button
+                key={g.id}
+                className={`nav-link ${activeGame === g.id ? 'active' : ''}`}
+                onClick={() => setActiveGame(g.id)}
+              >
+                <span className="nav-icon">{g.icon}</span>
+                <span>{g.label}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="sidebar-section">
+            <div className="sidebar-heading">Tools</div>
             <button
-              key={g.id}
-              className={`game-tab ${activeGame === g.id ? 'active' : ''}`}
-              onClick={() => setActiveGame(g.id)}
+              className="nav-link"
+              onClick={() => {
+                setAssignTargetId(null);
+                setLibraryOpen(true);
+              }}
             >
-              {g.icon}
-              <span>{g.label}</span>
+              <span className="nav-icon">
+                <BookOpen size={16} />
+              </span>
+              <span>Pet Library</span>
             </button>
-          ))}
-        </nav>
-
-        <div className="header-tools">
-          <button
-            className="btn-chunky btn-indigo"
-            onClick={() => {
-              setAssignTargetId(null);
-              setLibraryOpen(true);
-            }}
-          >
-            <BookOpen size={16} />
-            Pet Library
-          </button>
-
-          <button className="btn-chunky btn-amber" onClick={copyObsUrl} title={obsUrl}>
-            <Copy size={16} />
-            {copiedObs ? 'Copied OBS URL' : 'Copy OBS URL'}
-          </button>
-
-          <a
-            href={obsUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="btn-chunky btn-slate"
-            title="Open Dedicated OBS Broadcast View"
-          >
-            <ExternalLink size={16} />
-            OBS Stage
-          </a>
-
-          <button
-            className="btn-icon-round"
-            onClick={() => setSettings((s) => ({ ...s, soundEnabled: !s.soundEnabled }))}
-            aria-label="Toggle sound"
-          >
-            {settings.soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
-          </button>
-
-          <button
-            className="btn-icon-round"
-            onClick={onLogout}
-            title="Lock Site"
-            aria-label="Lock Site"
-          >
-            <Lock size={18} />
-          </button>
+            <button className="nav-link" onClick={copyObsUrl} title={obsUrl}>
+              <span className="nav-icon">
+                <Copy size={16} />
+              </span>
+              <span>{copiedObs ? 'Copied OBS URL' : 'Copy OBS URL'}</span>
+            </button>
+            <a href={obsUrl} target="_blank" rel="noreferrer" className="nav-link">
+              <span className="nav-icon">
+                <ExternalLink size={16} />
+              </span>
+              <span>Open OBS Stage</span>
+            </a>
+          </div>
         </div>
-      </header>
 
-      <main className="workspace-grid">
-        <section className="stage-preview-col">
-          <div className="stage-remote-bar">
-            <div className="remote-status">
-              <span className={`status-dot ${ytStatus === 'connected' ? 'live' : ''}`} />
+        <div className="sidebar-footer-info">
+          <span className={`status-dot ${ytStatus === 'connected' ? 'live' : ''}`} />
+          <span>
+            {dbStatus === 'ready'
+              ? `${pets.length.toLocaleString()} Pets Ready`
+              : dbStatus === 'loading'
+                ? 'Loading Pets...'
+                : 'Offline Mode'}
+          </span>
+        </div>
+      </aside>
+
+      <div className="main-area">
+        <header className="topbar">
+          <div className="topbar-left">
+            <div className="entries-badge">
+              <Users size={15} />
               <span>
-                Entries: <strong>{participants.length}</strong>/{settings.maxParticipants}
+                <strong>{participants.length}</strong> / {settings.maxParticipants} Entries
               </span>
             </div>
 
             <div className="prize-input-wrap">
-              <Gift size={16} />
+              <Gift size={15} />
               <input
                 type="text"
                 placeholder="Winner Reward (e.g. 10M Diamonds)"
@@ -718,33 +717,52 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
                 onChange={(e) => setSettings((s) => ({ ...s, winnerPrize: e.target.value }))}
               />
             </div>
-
-            <div className="remote-actions">
-              <button
-                className="btn-chunky btn-green"
-                onClick={() => issueStageCommand('START_GAME')}
-                disabled={participants.length < 2}
-              >
-                <Play size={15} />
-                Run on Stage
-              </button>
-              <button
-                className="btn-chunky btn-slate"
-                onClick={() => issueStageCommand('RESET_GAME')}
-              >
-                <RotateCcw size={15} />
-                Replay
-              </button>
-              <button className="btn-chunky btn-red" onClick={startNewGiveaway}>
-                New Giveaway
-              </button>
-            </div>
           </div>
 
-          <div className="stage-canvas-box">{renderActiveGame()}</div>
-        </section>
+          <div className="topbar-right">
+            <button
+              className="btn-chunky btn-green"
+              onClick={() => issueStageCommand('START_GAME')}
+              disabled={participants.length < 2}
+            >
+              <Play size={15} />
+              Run on Stage
+            </button>
+            <button
+              className="btn-chunky btn-slate"
+              onClick={() => issueStageCommand('RESET_GAME')}
+            >
+              <RotateCcw size={15} />
+              Replay
+            </button>
+            <button className="btn-chunky btn-red" onClick={startNewGiveaway}>
+              New Giveaway
+            </button>
 
-        <aside className="control-sidebar">
+            <button
+              className="btn-icon-round"
+              onClick={() => setSettings((s) => ({ ...s, soundEnabled: !s.soundEnabled }))}
+              aria-label="Toggle sound"
+            >
+              {settings.soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
+            </button>
+            <button
+              className="btn-icon-round"
+              onClick={onLogout}
+              title="Lock Site"
+              aria-label="Lock Site"
+            >
+              <Lock size={17} />
+            </button>
+          </div>
+        </header>
+
+        <main className="workspace-grid">
+          <section className="stage-preview-col">
+            <div className="stage-canvas-box">{renderActiveGame()}</div>
+          </section>
+
+          <aside className="control-sidebar">
           <div className="sidebar-tabs">
             <button
               className={sideTab === 'chat' ? 'active' : ''}
@@ -1138,6 +1156,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
           data &amp; artwork sourced from the BIG Games PS99 Public API.
         </span>
       </footer>
+      </div>
 
       {libraryOpen && (
         <PetLibraryModal

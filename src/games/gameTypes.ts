@@ -5,6 +5,7 @@ export interface MinigameProps {
   settings: GameSettings;
   pets: PetRecord[];
   eggs: EggRecord[];
+  rap: Record<string, number>;
   command: GameCommand | null;
   isStage?: boolean;
   onGameEnd?: (entry: Omit<GameHistoryEntry, 'id' | 'timestamp'>) => void;

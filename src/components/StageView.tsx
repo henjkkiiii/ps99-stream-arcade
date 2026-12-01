@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Gift } from 'lucide-react';
 import { EggRecord, GameSettings, MinigameId, PetRecord, SyncState } from '../types';
-import { EggHatching } from '../games/EggHatching';
+import { CaseOpening } from '../games/CaseOpening';
 import { TitanicSays } from '../games/TitanicSays';
 import { DiamondRush } from '../games/DiamondRush';
 import { LuckyTiles } from '../games/LuckyTiles';
@@ -27,11 +27,12 @@ const DEFAULT_SETTINGS: GameSettings = {
 interface StageViewProps {
   pets: PetRecord[];
   eggs: EggRecord[];
+  rap: Record<string, number>;
 }
 
-export const StageView: React.FC<StageViewProps> = ({ pets, eggs }) => {
+export const StageView: React.FC<StageViewProps> = ({ pets, eggs, rap }) => {
   const [sync, setSync] = useState<SyncState>({
-    activeGame: 'egg-hatching',
+    activeGame: 'cases',
     participants: [],
     settings: DEFAULT_SETTINGS,
     lastCommand: null,
@@ -94,13 +95,14 @@ export const StageView: React.FC<StageViewProps> = ({ pets, eggs }) => {
       settings: sync.settings,
       pets,
       eggs,
+      rap,
       command: sync.lastCommand,
       isStage: true,
     };
 
     switch (id) {
-      case 'egg-hatching':
-        return <EggHatching {...props} />;
+      case 'cases':
+        return <CaseOpening {...props} />;
       case 'titanic-says':
         return <TitanicSays {...props} />;
       case 'diamond-rush':

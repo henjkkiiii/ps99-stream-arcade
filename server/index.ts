@@ -33,6 +33,7 @@ const CACHE_DIR = path.join(ROOT_DIR, '.cache');
 const IMAGE_CACHE_DIR = path.join(CACHE_DIR, 'images');
 const PETS_CACHE_FILE = path.join(CACHE_DIR, 'pets.json');
 const EGGS_CACHE_FILE = path.join(CACHE_DIR, 'eggs.json');
+const RAP_CACHE_FILE = path.join(CACHE_DIR, 'rap.json');
 const YT_CONFIG_FILE = path.join(CACHE_DIR, 'yt-config.json');
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours — respectful of BIG Games API
 
@@ -221,6 +222,61 @@ async function fetchEggs(forceRefresh = false): Promise<EggRecord[]> {
   return eggsFetchPromise;
 }
 
+let memoryRap: Record<string, number> | null = null;
+let rapFetchPromise: Promise<Record<string, number>> | null = null;
+
+async function fetchRap(forceRefresh = false): Promise<Record<string, number>> {
+  if (memoryRap && !forceRefresh) return memoryRap;
+  if (!forceRefresh && isCacheFresh(RAP_CACHE_FILE)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(RAP_CACHE_FILE, 'utf-8')) as Record<string, number>;
+      if (parsed && typeof parsed === 'object') {
+        memoryRap = parsed;
+        return parsed;
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  if (rapFetchPromise && !forceRefresh) return rapFetchPromise;
+
+  rapFetchPromise = (async () => {
+    try {
+      const res = await fetch('https://ps99.biggamesapi.io/api/rap', {
+        headers: { 'User-Agent': 'PS99-Stream-Arcade-Unofficial-Fan-Project/1.0' },
+      });
+      if (!res.ok) throw new Error(`BIG Games RAP API returned ${res.status}`);
+      const json = (await res.json()) as { status: string; data?: any[] };
+      const map: Record<string, number> = {};
+      for (const entry of Array.isArray(json.data) ? json.data : []) {
+        if (entry?.category !== 'Pet') continue;
+        const cfg = entry?.configData || {};
+        if (cfg.pt || cfg.sh) continue; // base normal RAP
+        const id = typeof cfg.id === 'string' ? cfg.id.trim().toLowerCase() : '';
+        const val = Number(entry?.value || 0);
+        if (id && val > 0) {
+          map[id] = val;
+        }
+      }
+      fs.writeFileSync(RAP_CACHE_FILE, JSON.stringify(map));
+      memoryRap = map;
+      return map;
+    } catch (err) {
+      if (fs.existsSync(RAP_CACHE_FILE)) {
+        const stale = JSON.parse(fs.readFileSync(RAP_CACHE_FILE, 'utf-8')) as Record<string, number>;
+        memoryRap = stale;
+        return stale;
+      }
+      return {};
+    } finally {
+      rapFetchPromise = null;
+    }
+  })();
+
+  return rapFetchPromise;
+}
+
 const app = express();
 app.use(express.json({ limit: '2mb' }));
 
@@ -312,7 +368,10 @@ app.use('/api', (req, res, next) => {
   const obsToken = req.query.token || req.headers['x-obs-token'];
   const isStageAssetRoute =
     req.method === 'GET' &&
-    (req.path === '/pets' || req.path === '/eggs' || req.path.startsWith('/image/'));
+    (req.path === '/pets' ||
+      req.path === '/eggs' ||
+      req.path === '/rap' ||
+      req.path.startsWith('/image/'));
   if (isStageAssetRoute && isObsTokenValid(obsToken)) {
     return next();
   }
@@ -336,6 +395,16 @@ app.get('/api/eggs', async (req, res) => {
     res.json({ status: 'ok', count: eggs.length, data: eggs });
   } catch (err: any) {
     res.status(502).json({ status: 'error', message: err?.message || 'Failed to load PS99 eggs' });
+  }
+});
+
+app.get('/api/rap', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const rap = await fetchRap(force);
+    res.json({ status: 'ok', data: rap });
+  } catch (err: any) {
+    res.status(502).json({ status: 'error', message: err?.message || 'Failed to load PS99 RAP' });
   }
 });
 

@@ -11,6 +11,8 @@ interface ChestFighter {
   alive: boolean;
   chestHp: number; // 100 down to 0
   lastHit: number;
+  isCrit: boolean;
+  hitSeq: number;
   finishOrder: number | null;
 }
 
@@ -37,6 +39,8 @@ export const ChestBreakers: React.FC<MinigameProps> = ({
       alive: true,
       chestHp: 100,
       lastHit: 0,
+      isCrit: false,
+      hitSeq: 0,
       finishOrder: null,
     }));
 
@@ -87,16 +91,18 @@ export const ChestBreakers: React.FC<MinigameProps> = ({
 
       current = current.map((f) => {
         if (!f.alive || f.chestHp <= 0) return f;
-        // Fair randomized damage roll (8 to 26)
-        const dmg = 8 + Math.floor(Math.random() * 19);
+        // Fair randomized damage roll with 20% CRIT chance
+        const isCrit = Math.random() < 0.2;
+        const baseDmg = 8 + Math.floor(Math.random() * 15);
+        const dmg = isCrit ? baseDmg * 2 : baseDmg;
         const nextHp = Math.max(0, f.chestHp - dmg);
         let order = f.finishOrder;
         if (nextHp === 0 && order === null) {
           finishSeq += 1;
           order = finishSeq;
-          sound.playBounce();
+          sound.playHatch();
         }
-        return { ...f, chestHp: nextHp, lastHit: dmg, finishOrder: order };
+        return { ...f, chestHp: nextHp, lastHit: dmg, isCrit, hitSeq: f.hitSeq + 1, finishOrder: order };
       });
       setFighters(current);
 
@@ -121,7 +127,7 @@ export const ChestBreakers: React.FC<MinigameProps> = ({
         current = current.map((f) =>
           f.participant.id === victim.participant.id
             ? { ...f, alive: false }
-            : { ...f, chestHp: 100, lastHit: 0, finishOrder: null }
+            : { ...f, chestHp: 100, lastHit: 0, isCrit: false, hitSeq: 0, finishOrder: null }
         );
         finishSeq = 0;
         setFighters(current);
@@ -222,9 +228,14 @@ export const ChestBreakers: React.FC<MinigameProps> = ({
                   size={48}
                   animateBounce={f.alive && status === 'playing'}
                 />
-                <div className={`treasure-chest ${f.chestHp === 0 ? 'chest-broken' : ''}`}>
+                <div className={`treasure-chest ${f.chestHp === 0 ? 'chest-broken' : f.lastHit > 0 ? 'chest-hit' : ''}`}>
                   <div className="chest-lid" />
                   <div className="chest-lock" />
+                  {f.alive && f.lastHit > 0 && f.chestHp > 0 && (
+                    <span key={f.hitSeq} className={`dmg-popup ${f.isCrit ? 'dmg-crit' : ''}`}>
+                      -{f.lastHit}{f.isCrit ? ' CRIT!' : ''}
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="hp-bar-track">

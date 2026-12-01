@@ -1,7 +1,7 @@
 export type PetVariant = 'Normal' | 'Golden' | 'Rainbow' | 'Shiny';
 
 export type MinigameId =
-  | 'egg-hatching'
+  | 'cases'
   | 'titanic-says'
   | 'diamond-rush'
   | 'lucky-tiles'
