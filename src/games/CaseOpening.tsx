@@ -68,7 +68,7 @@ export const CaseOpening: React.FC<MinigameProps> = ({
   isStage,
   onGameEnd,
 }) => {
-  const [totalRounds, setTotalRounds] = useState<1 | 3 | 5>(3);
+  const [totalRounds, setTotalRounds] = useState<3 | 5 | 8 | 10>(5);
   const [crateId, setCrateId] = useState<(typeof CRATES)[number]['id']>('huge');
   const [currentRound, setCurrentRound] = useState(0);
   const [lanes, setLanes] = useState<CaseLane[]>([]);
@@ -208,7 +208,7 @@ export const CaseOpening: React.FC<MinigameProps> = ({
 
       setLanes(prepared);
 
-      const durationMs = 4200 * speedMult;
+      const durationMs = 6000 * speedMult;
       const startTime = performance.now();
       const vpWidth = vpRef.current?.clientWidth || 720;
       const centerOffset = vpWidth / 2 - 52;
@@ -255,7 +255,7 @@ export const CaseOpening: React.FC<MinigameProps> = ({
         );
 
         if (roundIdx < totalRounds) {
-          timerRef.current = window.setTimeout(() => runRound(roundIdx + 1), 1300 * speedMult);
+          timerRef.current = window.setTimeout(() => runRound(roundIdx + 1), 2400 * speedMult);
         } else {
           // Battle complete! Highest total gem value wins
           const ranked = [...participants].sort(
@@ -333,7 +333,7 @@ export const CaseOpening: React.FC<MinigameProps> = ({
             </div>
 
             <div className="seg-group" title="Number of Rounds">
-              {([1, 3, 5] as const).map((r) => (
+              {([3, 5, 8, 10] as const).map((r) => (
                 <button
                   key={r}
                   className={`seg-btn ${totalRounds === r ? 'active' : ''}`}

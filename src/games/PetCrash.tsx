@@ -22,6 +22,7 @@ export const PetCrash: React.FC<MinigameProps> = ({
   onGameEnd,
 }) => {
   const [status, setStatus] = useState<'idle' | 'flying' | 'crashed'>('idle');
+  const [roundNum, setRoundNum] = useState(0);
   const [riders, setRiders] = useState<CrashRider[]>([]);
   const [announcement, setAnnouncement] = useState('');
   const [winner, setWinner] = useState<Participant | null>(null);
@@ -29,6 +30,7 @@ export const PetCrash: React.FC<MinigameProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const riderImgRef = useRef<HTMLImageElement | null>(null);
   const rafRef = useRef<number | null>(null);
+  const roundTimerRef = useRef<number | null>(null);
   const lastCmdRef = useRef<number>(0);
 
   const speedMult = settings.gameSpeed === 'turbo' ? 1.8 : settings.gameSpeed === 'fast' ? 1.35 : 1;
@@ -107,7 +109,7 @@ export const PetCrash: React.FC<MinigameProps> = ({
 
       if (st.phase === 'flying') {
         const elapsed = ((now - st.startTime) / 1000) * speedMult;
-        st.mult = Math.max(1.0, Math.pow(Math.E, 0.24 * elapsed));
+        st.mult = Math.max(1.0, Math.pow(Math.E, 0.13 * elapsed));
 
         let changed = false;
         for (const r of st.riders) {
@@ -129,27 +131,44 @@ export const PetCrash: React.FC<MinigameProps> = ({
             if (!r.cashedAt) r.busted = true;
           }
           setRiders([...st.riders]);
-          setStatus('crashed');
 
-          const cashed = st.riders
-            .filter((r) => r.cashedAt !== null)
-            .sort((a, b) => (b.cashedAt || 0) - (a.cashedAt || 0));
+          // Eliminate 1 rider: prefer busted riders, otherwise lowest cashout
+          const bustedList = st.riders.filter((r) => r.busted);
+          let victim: CrashRider;
+          if (bustedList.length > 0) {
+            victim = bustedList[Math.floor(Math.random() * bustedList.length)];
+          } else {
+            const sortedLow = [...st.riders].sort((a, b) => (a.cashedAt || 0) - (b.cashedAt || 0));
+            victim = sortedLow[0];
+          }
 
-          const champ = cashed[0] || st.riders[0];
-          if (champ) {
-            setWinner(champ.participant);
+          const survivors = st.riders
+            .filter((r) => r.participant.id !== victim.participant.id)
+            .map((r) => r.participant);
+
+          if (survivors.length <= 1) {
+            setStatus('crashed');
+            const champ = survivors[0] || st.riders[0].participant;
+            setWinner(champ);
             setAnnouncement(
-              `CRASHED AT ${st.crashAt.toFixed(2)}x! ${champ.participant.displayName} cashed out at ${(champ.cashedAt || 1).toFixed(2)}x!`
+              `CRASHED AT ${st.crashAt.toFixed(2)}x! ${victim.participant.displayName} eliminated — ${champ.displayName} wins!`
             );
             onGameEnd?.({
               game: 'pet-crash',
-              winnerUsername: champ.participant.displayName,
-              winnerPetName: champ.participant.pet.name,
-              winnerVariant: champ.participant.variant,
+              winnerUsername: champ.displayName,
+              winnerPetName: champ.pet.name,
+              winnerVariant: champ.variant,
               prize: settings.winnerPrize,
               participantCount: participants.length,
-              details: `Cashed out at ${(champ.cashedAt || 1).toFixed(2)}x before ${st.crashAt.toFixed(2)}x crash!`,
+              details: `Last survivor of ${roundNum || 1}-round Pet Crash!`,
             });
+          } else {
+            setAnnouncement(
+              `CRASHED AT ${st.crashAt.toFixed(2)}x! Eliminated: ${victim.participant.displayName}. Next flight launching...`
+            );
+            roundTimerRef.current = window.setTimeout(() => {
+              launchFlightRound(survivors, (roundNum || 1) + 1);
+            }, 2800 / speedMult);
           }
         }
       } else if (st.phase === 'crashed' && st.boomProgress > 0 && st.boomProgress < 1) {
@@ -255,25 +274,21 @@ export const PetCrash: React.FC<MinigameProps> = ({
     };
   }, [participants, speedMult, settings.winnerPrize]);
 
-  const startFlight = () => {
-    if (participants.length < 2) return;
-    sound.playStart();
-    setWinner(null);
-    setStatus('flying');
-    setAnnouncement('Rocket Launched! Highest cashout before crash wins!');
+  const launchFlightRound = (activeList: Participant[], nextRound: number) => {
+    setRoundNum(nextRound);
+    setAnnouncement(`FLIGHT #${nextRound} • Cash out before crash! 1 rider eliminated per flight.`);
 
-    const crashAt = Number((1.9 + Math.random() * 6.5).toFixed(2));
-    // Assign fair randomized auto-cashout targets; ensure at least 1 is safely below crashAt
-    const nextRiders: CrashRider[] = participants.map((p) => ({
+    const crashAt = Number((2.2 + Math.random() * 5.8).toFixed(2));
+    const nextRiders: CrashRider[] = activeList.map((p) => ({
       participant: p,
-      target: Number((1.15 + Math.random() * (crashAt * 1.15 - 1.15)).toFixed(2)),
+      target: Number((1.18 + Math.random() * (crashAt * 1.18 - 1.18)).toFixed(2)),
       cashedAt: null,
       busted: false,
     }));
 
     if (!nextRiders.some((r) => r.target < crashAt)) {
       const lucky = nextRiders[Math.floor(Math.random() * nextRiders.length)];
-      lucky.target = Number((1.15 + Math.random() * (crashAt - 1.25)).toFixed(2));
+      lucky.target = Number((1.18 + Math.random() * (crashAt - 1.3)).toFixed(2));
     }
 
     simRef.current = {
@@ -287,8 +302,19 @@ export const PetCrash: React.FC<MinigameProps> = ({
     setRiders(nextRiders);
   };
 
+  const startFlight = () => {
+    if (participants.length < 2) return;
+    if (roundTimerRef.current) window.clearTimeout(roundTimerRef.current);
+    sound.playStart();
+    setWinner(null);
+    setStatus('flying');
+    launchFlightRound(participants, 1);
+  };
+
   const resetFlight = () => {
+    if (roundTimerRef.current) window.clearTimeout(roundTimerRef.current);
     setStatus('idle');
+    setRoundNum(0);
     setWinner(null);
     setAnnouncement('');
     simRef.current.phase = 'idle';
@@ -311,7 +337,7 @@ export const PetCrash: React.FC<MinigameProps> = ({
         </div>
 
         <div className="royale-counter">
-          HIGHEST CASHOUT WINS • <strong>{participants.length}</strong> RIDERS
+          FLIGHT #{roundNum} • ALIVE: <strong>{riders.length}</strong>/{participants.length}
         </div>
 
         {!isStage && (

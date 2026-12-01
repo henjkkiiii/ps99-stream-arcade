@@ -142,7 +142,7 @@ h4 {
 
 /* Left Sidebar */
 .left-sidebar {
-  width: 228px;
+  width: 204px;
   flex-shrink: 0;
   background: #0e1019;
   border-right: 1px solid var(--border);
@@ -337,7 +337,7 @@ h4 {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 1fr 350px;
+  grid-template-columns: 1fr 315px;
   gap: 14px;
   padding: 14px;
 }

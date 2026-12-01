@@ -38,6 +38,8 @@ export const PetPlinko: React.FC<MinigameProps> = ({
   onGameEnd,
 }) => {
   const [status, setStatus] = useState<'idle' | 'dropping' | 'finished'>('idle');
+  const [roundNum, setRoundNum] = useState(0);
+  const [aliveIds, setAliveIds] = useState<string[]>([]);
   const [announcement, setAnnouncement] = useState('');
   const [winner, setWinner] = useState<Participant | null>(null);
 
@@ -47,6 +49,8 @@ export const PetPlinko: React.FC<MinigameProps> = ({
   const pegPulseRef = useRef<Record<string, number>>({});
   const bucketPulseRef = useRef<Record<number, number>>({});
   const rafRef = useRef<number | null>(null);
+  const roundTimerRef = useRef<number | null>(null);
+  const roundHandledRef = useRef(false);
   const lastCmdRef = useRef<number>(0);
 
   const speedMult = settings.gameSpeed === 'turbo' ? 1.8 : settings.gameSpeed === 'fast' ? 1.35 : 1;
@@ -211,22 +215,40 @@ export const PetPlinko: React.FC<MinigameProps> = ({
         ctx.fillText(d.participant.displayName, px, py - 18);
       }
 
-      if (allDone && drops.length > 0 && status === 'dropping') {
-        const maxMult = Math.max(...drops.map((d) => d.mult));
-        const top = drops.filter((d) => d.mult === maxMult);
-        const champ = top[Math.floor(Math.random() * top.length)];
-        setWinner(champ.participant);
-        setStatus('finished');
-        setAnnouncement(`${champ.participant.displayName} hit ${champ.mult}x to win!`);
-        onGameEnd?.({
-          game: 'pet-plinko',
-          winnerUsername: champ.participant.displayName,
-          winnerPetName: champ.participant.pet.name,
-          winnerVariant: champ.participant.variant,
-          prize: settings.winnerPrize,
-          participantCount: participants.length,
-          details: `Landed in the ${champ.mult}x Plinko slot!`,
-        });
+      if (allDone && drops.length > 0 && status === 'dropping' && !roundHandledRef.current) {
+        roundHandledRef.current = true;
+        const minMult = Math.min(...drops.map((d) => d.mult));
+        const lowest = drops.filter((d) => d.mult === minMult);
+        const victim = lowest[Math.floor(Math.random() * lowest.length)];
+        const survivors = drops
+          .filter((d) => d.participant.id !== victim.participant.id)
+          .map((d) => d.participant);
+
+        sound.playEliminate();
+        setAliveIds(survivors.map((s) => s.id));
+
+        if (survivors.length <= 1) {
+          const champ = survivors[0] || drops[0].participant;
+          setWinner(champ);
+          setStatus('finished');
+          setAnnouncement(`${victim.participant.displayName} (${victim.mult}x) eliminated — ${champ.displayName} wins!`);
+          onGameEnd?.({
+            game: 'pet-plinko',
+            winnerUsername: champ.displayName,
+            winnerPetName: champ.pet.name,
+            winnerVariant: champ.variant,
+            prize: settings.winnerPrize,
+            participantCount: participants.length,
+            details: `Won ${roundNum}-round Plinko Elimination!`,
+          });
+        } else {
+          setAnnouncement(
+            `ELIMINATED: ${victim.participant.displayName} (${victim.mult}x)! Next round starting...`
+          );
+          roundTimerRef.current = window.setTimeout(() => {
+            launchRound(survivors, roundNum + 1);
+          }, 2600 / speedMult);
+        }
       }
 
       ctx.restore();
@@ -239,22 +261,20 @@ export const PetPlinko: React.FC<MinigameProps> = ({
     };
   }, [participants, speedMult, status, settings.winnerPrize]);
 
-  const startDrop = () => {
-    if (participants.length < 2) return;
-    sound.playStart();
-    setWinner(null);
-    setStatus('dropping');
-    setAnnouncement('Dropping all pets — Highest Multiplier wins!');
-
-    dropsRef.current = participants.map((p, i) => {
+  const launchRound = (activeList: Participant[], nextRound: number) => {
+    roundHandledRef.current = false;
+    setRoundNum(nextRound);
+    setAliveIds(activeList.map((p) => p.id));
+    setAnnouncement(`ROUND ${nextRound} • Lowest multiplier is eliminated!`);
+    dropsRef.current = activeList.map((p, i) => {
       const path: number[] = Array.from({ length: ROWS }, () => (Math.random() < 0.5 ? 0 : 1));
       const bucketIdx = path.reduce((a, b) => a + b, 0);
       return {
         participant: p,
         path,
         progress: 0,
-        speed: 3.0 + Math.random() * 0.5,
-        delay: i * 0.14,
+        speed: 1.75 + Math.random() * 0.25,
+        delay: i * 0.45,
         landed: false,
         bucketIdx,
         mult: MULTS[bucketIdx],
@@ -263,8 +283,21 @@ export const PetPlinko: React.FC<MinigameProps> = ({
     });
   };
 
+  const startDrop = () => {
+    if (participants.length < 2) return;
+    if (roundTimerRef.current) window.clearTimeout(roundTimerRef.current);
+    sound.playStart();
+    setWinner(null);
+    setStatus('dropping');
+    launchRound(participants, 1);
+  };
+
   const resetBoard = () => {
+    if (roundTimerRef.current) window.clearTimeout(roundTimerRef.current);
     dropsRef.current = [];
+    roundHandledRef.current = false;
+    setRoundNum(0);
+    setAliveIds(participants.map((p) => p.id));
     setStatus('idle');
     setWinner(null);
     setAnnouncement('');
@@ -286,7 +319,7 @@ export const PetPlinko: React.FC<MinigameProps> = ({
         </div>
 
         <div className="royale-counter">
-          HIGHEST MULTIPLIER WINS • <strong>{participants.length}</strong> PETS
+          ROUND {roundNum} • ALIVE: <strong>{aliveIds.length || participants.length}</strong>/{participants.length}
         </div>
 
         {!isStage && (

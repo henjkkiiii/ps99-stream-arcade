@@ -37,7 +37,7 @@ export const ChestBreakers: React.FC<MinigameProps> = ({
     list.map((p) => ({
       participant: p,
       alive: true,
-      chestHp: 100,
+      chestHp: 400,
       lastHit: 0,
       isCrit: false,
       hitSeq: 0,
@@ -127,7 +127,7 @@ export const ChestBreakers: React.FC<MinigameProps> = ({
         current = current.map((f) =>
           f.participant.id === victim.participant.id
             ? { ...f, alive: false }
-            : { ...f, chestHp: 100, lastHit: 0, isCrit: false, hitSeq: 0, finishOrder: null }
+            : { ...f, chestHp: 400, lastHit: 0, isCrit: false, hitSeq: 0, finishOrder: null }
         );
         finishSeq = 0;
         setFighters(current);
@@ -239,7 +239,7 @@ export const ChestBreakers: React.FC<MinigameProps> = ({
                 </div>
               </div>
               <div className="hp-bar-track">
-                <div className="hp-bar-fill" style={{ width: `${f.chestHp}%` }} />
+                <div className="hp-bar-fill" style={{ width: `${Math.round((f.chestHp / 400) * 100)}%` }} />
               </div>
               <span className="hp-text">
                 {!f.alive ? 'ELIMINATED' : f.chestHp === 0 ? 'BROKEN!' : `${f.chestHp} HP (-${f.lastHit})`}

@@ -173,11 +173,11 @@ export const LuckyTiles: React.FC<MinigameProps> = ({
 
         round += 1;
         setRoundNum(round);
-        timerRef.current = window.setTimeout(runRound, 850 * speedMult);
-      }, 950 * speedMult);
+        timerRef.current = window.setTimeout(runRound, 1800 * speedMult);
+      }, 2100 * speedMult);
     };
 
-    timerRef.current = window.setTimeout(runRound, 550 * speedMult);
+    timerRef.current = window.setTimeout(runRound, 1000 * speedMult);
   };
 
   const resetTiles = () => {

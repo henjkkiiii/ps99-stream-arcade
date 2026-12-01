@@ -66,7 +66,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   soundVolume: 0.45,
   obsTransparentBg: false,
   gameSpeed: 'normal',
-  roundDurationSec: 7,
+  roundDurationSec: 18,
   tileGridSize: 5,
 };
 

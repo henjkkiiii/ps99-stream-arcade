@@ -24,15 +24,26 @@ export const PetWheel: React.FC<MinigameProps> = ({
   isStage,
   onGameEnd,
 }) => {
+  const [mode, setMode] = useState<'elim' | 'instant'>('elim');
+  const [activeList, setActiveList] = useState<Participant[]>(participants);
   const [status, setStatus] = useState<'idle' | 'spinning' | 'finished'>('idle');
+  const [announcement, setAnnouncement] = useState('');
   const [winner, setWinner] = useState<Participant | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const rafRef = useRef<number | null>(null);
+  const nextSpinTimerRef = useRef<number | null>(null);
   const lastCmdRef = useRef<number>(0);
 
   const speedMult = settings.gameSpeed === 'turbo' ? 0.45 : settings.gameSpeed === 'fast' ? 0.7 : 1;
+
+  useEffect(() => {
+    if (status === 'idle') {
+      setActiveList(participants);
+      setAnnouncement('');
+    }
+  }, [participants, status]);
 
   useEffect(() => {
     for (const p of participants) {
@@ -62,7 +73,7 @@ export const PetWheel: React.FC<MinigameProps> = ({
       rafRef.current = requestAnimationFrame(render);
 
       const st = wheelRef.current;
-      const count = participants.length;
+      const count = activeList.length;
 
       if (st.spinning && count >= 2) {
         const t = Math.min(1, (now - st.startTime) / st.duration);
@@ -70,7 +81,6 @@ export const PetWheel: React.FC<MinigameProps> = ({
         st.angle = st.startAngle + st.targetDelta * eased;
 
         const sliceRad = (Math.PI * 2) / count;
-        // Pointer is at top (-PI/2)
         const norm = (((-Math.PI / 2 - st.angle) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         const curSlice = Math.floor(norm / sliceRad) % count;
         if (curSlice !== st.lastSlice) {
@@ -80,18 +90,47 @@ export const PetWheel: React.FC<MinigameProps> = ({
 
         if (t >= 1) {
           st.spinning = false;
-          const winP = participants[curSlice];
-          setWinner(winP);
-          setStatus('finished');
-          onGameEnd?.({
-            game: 'pet-wheel',
-            winnerUsername: winP.displayName,
-            winnerPetName: winP.pet.name,
-            winnerVariant: winP.variant,
-            prize: settings.winnerPrize,
-            participantCount: count,
-            details: `Selected by the Neon Pet Wheel (${count} entries)!`,
-          });
+          const picked = activeList[curSlice];
+
+          if (mode === 'instant') {
+            setWinner(picked);
+            setStatus('finished');
+            onGameEnd?.({
+              game: 'pet-wheel',
+              winnerUsername: picked.displayName,
+              winnerPetName: picked.pet.name,
+              winnerVariant: picked.variant,
+              prize: settings.winnerPrize,
+              participantCount: participants.length,
+              details: `Selected by the Neon Pet Wheel (${participants.length} entries)!`,
+            });
+          } else {
+            // Elimination mode: remove picked player and spin again until 1 left!
+            sound.playEliminate();
+            const remaining = activeList.filter((p) => p.id !== picked.id);
+            setActiveList(remaining);
+
+            if (remaining.length <= 1) {
+              const champ = remaining[0] || picked;
+              setWinner(champ);
+              setStatus('finished');
+              setAnnouncement(`ELIMINATED: ${picked.displayName} — ${champ.displayName} WINS!`);
+              onGameEnd?.({
+                game: 'pet-wheel',
+                winnerUsername: champ.displayName,
+                winnerPetName: champ.pet.name,
+                winnerVariant: champ.variant,
+                prize: settings.winnerPrize,
+                participantCount: participants.length,
+                details: `Last pet standing on the Elimination Wheel!`,
+              });
+            } else {
+              setAnnouncement(`ELIMINATED: ${picked.displayName}! (${remaining.length} remaining)`);
+              nextSpinTimerRef.current = window.setTimeout(() => {
+                triggerSingleSpin();
+              }, 2200 * speedMult);
+            }
+          }
         }
       }
 
@@ -151,7 +190,7 @@ export const PetWheel: React.FC<MinigameProps> = ({
           ctx.translate(cx, cy);
           ctx.rotate(mid);
 
-          const img = imgCacheRef.current.get(participants[i].id);
+          const img = imgCacheRef.current.get(activeList[i].id);
           const imgDist = radius * 0.72;
           const imgSize = count > 14 ? 22 : 30;
           if (img && img.complete && img.naturalWidth > 0) {
@@ -162,7 +201,7 @@ export const PetWheel: React.FC<MinigameProps> = ({
           ctx.fillStyle = '#ffffff';
           ctx.textAlign = 'right';
           ctx.fillText(
-            participants[i].displayName.slice(0, 12),
+            activeList[i].displayName.slice(0, 12),
             radius * 0.56,
             4
           );
@@ -203,27 +242,40 @@ export const PetWheel: React.FC<MinigameProps> = ({
       alive = false;
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [participants, settings.winnerPrize]);
+  }, [activeList, mode, participants.length, settings.winnerPrize, speedMult]);
 
-  const spinWheel = () => {
-    if (participants.length < 2 || wheelRef.current.spinning) return;
-    sound.playStart();
-    setWinner(null);
-    setStatus('spinning');
-
+  const triggerSingleSpin = () => {
     const st = wheelRef.current;
     st.spinning = true;
     st.startAngle = st.angle;
-    st.targetDelta = (6 + Math.random() * 4) * Math.PI * 2;
+    st.targetDelta = (7 + Math.random() * 4) * Math.PI * 2;
     st.startTime = performance.now();
-    st.duration = 5400 * speedMult;
+    st.duration = 7200 * speedMult;
     st.lastSlice = -1;
   };
 
+  const spinWheel = () => {
+    if (participants.length < 2 || wheelRef.current.spinning) return;
+    if (nextSpinTimerRef.current) window.clearTimeout(nextSpinTimerRef.current);
+    sound.playStart();
+    setWinner(null);
+    setActiveList(participants);
+    setStatus('spinning');
+    setAnnouncement(
+      mode === 'elim'
+        ? 'ELIMINATION WHEEL • Last pet remaining wins!'
+        : 'INSTANT WHEEL • Pointer picks the winner!'
+    );
+    triggerSingleSpin();
+  };
+
   const resetWheel = () => {
+    if (nextSpinTimerRef.current) window.clearTimeout(nextSpinTimerRef.current);
     wheelRef.current.spinning = false;
     setStatus('idle');
     setWinner(null);
+    setActiveList(participants);
+    setAnnouncement('');
   };
 
   useEffect(() => {
@@ -242,11 +294,27 @@ export const PetWheel: React.FC<MinigameProps> = ({
         </div>
 
         <div className="royale-counter">
-          <strong>{participants.length}</strong> ENTRIES ON WHEEL
+          ALIVE: <strong>{activeList.length}</strong>/{participants.length}
         </div>
 
         {!isStage && (
           <div className="stage-actions">
+            <div className="seg-group">
+              <button
+                className={`seg-btn ${mode === 'elim' ? 'active' : ''}`}
+                disabled={status === 'spinning'}
+                onClick={() => setMode('elim')}
+              >
+                Elimination
+              </button>
+              <button
+                className={`seg-btn ${mode === 'instant' ? 'active' : ''}`}
+                disabled={status === 'spinning'}
+                onClick={() => setMode('instant')}
+              >
+                Instant Win
+              </button>
+            </div>
             <button
               className="btn-chunky btn-green"
               disabled={participants.length < 2 || status === 'spinning'}
@@ -262,6 +330,8 @@ export const PetWheel: React.FC<MinigameProps> = ({
           </div>
         )}
       </div>
+
+      {announcement && <div className="stage-announcement">{announcement}</div>}
 
       {participants.length < 2 ? (
         <div className="empty-stage-msg">
