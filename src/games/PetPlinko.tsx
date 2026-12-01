@@ -1,0 +1,333 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { CircleDot, Play, RotateCcw } from 'lucide-react';
+import { MinigameProps } from './gameTypes';
+import { Participant } from '../types';
+import { getPetImageUrl } from '../components/PetSprite';
+import { WinnerBanner } from '../components/WinnerBanner';
+import { sound } from '../utils/sound';
+
+const ROWS = 10;
+const MULTS = [50, 15, 5, 2, 1, 0.5, 1, 2, 5, 15, 50];
+
+function bucketColor(idx: number, total: number): string {
+  const half = (total - 1) / 2;
+  const dist = Math.abs(idx - half) / Math.max(1, half);
+  const r = 255;
+  const g = Math.round(197 - dist * 130);
+  const b = Math.round(49 + dist * 38);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+interface PlinkoDrop {
+  participant: Participant;
+  path: number[]; // 0 or 1 at each row
+  progress: number; // 0 to ROWS
+  speed: number;
+  delay: number;
+  landed: boolean;
+  bucketIdx: number;
+  mult: number;
+  lastRow: number;
+}
+
+export const PetPlinko: React.FC<MinigameProps> = ({
+  participants,
+  settings,
+  command,
+  isStage,
+  onGameEnd,
+}) => {
+  const [status, setStatus] = useState<'idle' | 'dropping' | 'finished'>('idle');
+  const [announcement, setAnnouncement] = useState('');
+  const [winner, setWinner] = useState<Participant | null>(null);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const imgCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const dropsRef = useRef<PlinkoDrop[]>([]);
+  const pegPulseRef = useRef<Record<string, number>>({});
+  const bucketPulseRef = useRef<Record<number, number>>({});
+  const rafRef = useRef<number | null>(null);
+  const lastCmdRef = useRef<number>(0);
+
+  const speedMult = settings.gameSpeed === 'turbo' ? 1.8 : settings.gameSpeed === 'fast' ? 1.35 : 1;
+
+  useEffect(() => {
+    for (const p of participants) {
+      const url = getPetImageUrl(p.pet, p.variant);
+      if (url && !imgCacheRef.current.has(p.id)) {
+        const img = new Image();
+        img.src = url;
+        imgCacheRef.current.set(p.id, img);
+      }
+    }
+  }, [participants]);
+
+  useEffect(() => {
+    let alive = true;
+    let lastTime = performance.now();
+
+    const render = (now: number) => {
+      if (!alive) return;
+      rafRef.current = requestAnimationFrame(render);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w <= 0 || h <= 0) return;
+
+      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+      }
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const topPad = 36;
+      const botPad = 56;
+      const usableH = h - topPad - botPad;
+      const rowGap = usableH / (ROWS + 0.5);
+      const colGap = Math.min(48, (w - 80) / (ROWS + 2));
+
+      const pegPos = (r: number, c: number) => {
+        const count = r + 3;
+        const rowW = (count - 1) * colGap;
+        return {
+          x: w / 2 - rowW / 2 + c * colGap,
+          y: topPad + r * rowGap,
+        };
+      };
+
+      // Draw Pegs
+      for (let r = 0; r < ROWS; r++) {
+        const cols = r + 3;
+        for (let c = 0; c < cols; c++) {
+          const { x, y } = pegPos(r, c);
+          const key = `${r}-${c}`;
+          const pulse = pegPulseRef.current[key] || 0;
+          if (pulse > 0) {
+            pegPulseRef.current[key] = Math.max(0, pulse - dt * 3.5);
+            ctx.beginPath();
+            ctx.arc(x, y, 5 + pulse * 10, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(56, 217, 255, ${pulse * 0.7})`;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+          ctx.beginPath();
+          ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+          ctx.fillStyle = pulse > 0 ? '#38d9ff' : '#cbd5e1';
+          ctx.fill();
+        }
+      }
+
+      // Draw Buckets
+      const bucketY = h - botPad + 10;
+      const bucketW = colGap - 6;
+      const totalBW = MULTS.length * colGap;
+      for (let i = 0; i < MULTS.length; i++) {
+        const bx = w / 2 - totalBW / 2 + i * colGap + 3;
+        const bp = bucketPulseRef.current[i] || 0;
+        if (bp > 0) bucketPulseRef.current[i] = Math.max(0, bp - dt * 3);
+        const by = bucketY + bp * 6;
+        const col = bucketColor(i, MULTS.length);
+
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bucketW, 32, 7);
+        ctx.fill();
+
+        ctx.font = '800 11px Poppins, sans-serif';
+        ctx.fillStyle = '#0b0d14';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${MULTS[i]}x`, bx + bucketW / 2, by + 20);
+      }
+
+      // Update & Draw Drops
+      const drops = dropsRef.current;
+      let allDone = drops.length > 0;
+
+      for (const d of drops) {
+        if (d.delay > 0) {
+          d.delay -= dt;
+          allDone = false;
+          continue;
+        }
+        if (!d.landed) {
+          allDone = false;
+          d.progress += dt * d.speed * speedMult;
+          const rowInt = Math.floor(d.progress);
+          if (rowInt > d.lastRow && rowInt < ROWS) {
+            d.lastRow = rowInt;
+            let rights = 0;
+            for (let k = 0; k < rowInt; k++) rights += d.path[k];
+            pegPulseRef.current[`${rowInt}-${rights + 1}`] = 1;
+            sound.playTick(rowInt * 30);
+          }
+
+          if (d.progress >= ROWS) {
+            d.progress = ROWS;
+            d.landed = true;
+            bucketPulseRef.current[d.bucketIdx] = 1;
+            sound.playBounce();
+          }
+        }
+
+        // Compute interpolated (x, y)
+        const rFloor = Math.min(ROWS - 1, Math.floor(d.progress));
+        const frac = d.progress - rFloor;
+        let rightsBefore = 0;
+        for (let k = 0; k < rFloor; k++) rightsBefore += d.path[k];
+
+        const startX = w / 2 + (rightsBefore - rFloor / 2) * colGap;
+        const endX = w / 2 + (rightsBefore + (d.path[rFloor] || 0) - (rFloor + 1) / 2) * colGap;
+        const px = d.landed
+          ? w / 2 - totalBW / 2 + (d.bucketIdx + 0.5) * colGap
+          : startX + (endX - startX) * frac;
+        const bounceArc = d.landed ? 0 : -Math.sin(frac * Math.PI) * 10;
+        const py = d.landed
+          ? bucketY - 14
+          : topPad + (rFloor + frac) * rowGap + bounceArc;
+
+        const img = imgCacheRef.current.get(d.participant.id);
+        if (img && img.complete && img.naturalWidth > 0) {
+          ctx.drawImage(img, px - 15, py - 15, 30, 30);
+        } else {
+          ctx.fillStyle = '#38d9ff';
+          ctx.beginPath();
+          ctx.arc(px, py, 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.font = '700 10px Inter, sans-serif';
+        ctx.fillStyle = '#eef1ff';
+        ctx.textAlign = 'center';
+        ctx.fillText(d.participant.displayName, px, py - 18);
+      }
+
+      if (allDone && drops.length > 0 && status === 'dropping') {
+        const maxMult = Math.max(...drops.map((d) => d.mult));
+        const top = drops.filter((d) => d.mult === maxMult);
+        const champ = top[Math.floor(Math.random() * top.length)];
+        setWinner(champ.participant);
+        setStatus('finished');
+        setAnnouncement(`${champ.participant.displayName} hit ${champ.mult}x to win!`);
+        onGameEnd?.({
+          game: 'pet-plinko',
+          winnerUsername: champ.participant.displayName,
+          winnerPetName: champ.participant.pet.name,
+          winnerVariant: champ.participant.variant,
+          prize: settings.winnerPrize,
+          participantCount: participants.length,
+          details: `Landed in the ${champ.mult}x Plinko slot!`,
+        });
+      }
+
+      ctx.restore();
+    };
+
+    rafRef.current = requestAnimationFrame(render);
+    return () => {
+      alive = false;
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, [participants, speedMult, status, settings.winnerPrize]);
+
+  const startDrop = () => {
+    if (participants.length < 2) return;
+    sound.playStart();
+    setWinner(null);
+    setStatus('dropping');
+    setAnnouncement('Dropping all pets — Highest Multiplier wins!');
+
+    dropsRef.current = participants.map((p, i) => {
+      const path = Array.from({ length: ROWS }, () => (Math.random() < 0.5 ? 0 : 1));
+      const bucketIdx = path.reduce((a, b) => a + b, 0);
+      return {
+        participant: p,
+        path,
+        progress: 0,
+        speed: 3.0 + Math.random() * 0.5,
+        delay: i * 0.14,
+        landed: false,
+        bucketIdx,
+        mult: MULTS[bucketIdx],
+        lastRow: -1,
+      };
+    });
+  };
+
+  const resetBoard = () => {
+    dropsRef.current = [];
+    setStatus('idle');
+    setWinner(null);
+    setAnnouncement('');
+  };
+
+  useEffect(() => {
+    if (!command || command.nonce === lastCmdRef.current) return;
+    lastCmdRef.current = command.nonce;
+    if (command.type === 'START_GAME') startDrop();
+    if (command.type === 'RESET_GAME') resetBoard();
+  }, [command]);
+
+  return (
+    <div className="game-stage-shell">
+      <div className="stage-top-bar">
+        <div className="stage-title-badge">
+          <CircleDot size={18} />
+          <span>PET PLINKO</span>
+        </div>
+
+        <div className="royale-counter">
+          HIGHEST MULTIPLIER WINS • <strong>{participants.length}</strong> PETS
+        </div>
+
+        {!isStage && (
+          <div className="stage-actions">
+            <button
+              className="btn-chunky btn-green"
+              disabled={participants.length < 2 || status === 'dropping'}
+              onClick={startDrop}
+            >
+              <Play size={15} />
+              Drop Pets
+            </button>
+            <button className="btn-chunky btn-slate" onClick={resetBoard}>
+              <RotateCcw size={15} />
+              Reset
+            </button>
+          </div>
+        )}
+      </div>
+
+      {announcement && <div className="stage-announcement">{announcement}</div>}
+
+      {participants.length < 2 ? (
+        <div className="empty-stage-msg">
+          Add at least 2 participants to drop them down the Plinko Pyramid!
+        </div>
+      ) : (
+        <div className="arena-canvas-wrap">
+          <canvas ref={canvasRef} className="arena-canvas" />
+        </div>
+      )}
+
+      {winner && status === 'finished' && (
+        <WinnerBanner
+          winner={winner}
+          prize={settings.winnerPrize}
+          subtitle="Top Plinko Multiplier!"
+          onPlayAgain={resetBoard}
+          isStage={isStage}
+        />
+      )}
+    </div>
+  );
+};

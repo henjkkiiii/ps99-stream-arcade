@@ -2,12 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Gift } from 'lucide-react';
 import { EggRecord, GameSettings, MinigameId, PetRecord, SyncState } from '../types';
 import { CaseOpening } from '../games/CaseOpening';
-import { TitanicSays } from '../games/TitanicSays';
-import { DiamondRush } from '../games/DiamondRush';
+import { PetPlinko } from '../games/PetPlinko';
+import { PetCrash } from '../games/PetCrash';
+import { PetWheel } from '../games/PetWheel';
 import { LuckyTiles } from '../games/LuckyTiles';
+import { DiamondRush } from '../games/DiamondRush';
 import { ChestBreakers } from '../games/ChestBreakers';
-import { HugeHideAndSeek } from '../games/HugeHideAndSeek';
-import { PetMountain } from '../games/PetMountain';
 import { sound } from '../utils/sound';
 
 const DEFAULT_SETTINGS: GameSettings = {
@@ -103,18 +103,18 @@ export const StageView: React.FC<StageViewProps> = ({ pets, eggs, rap }) => {
     switch (id) {
       case 'cases':
         return <CaseOpening {...props} />;
-      case 'titanic-says':
-        return <TitanicSays {...props} />;
-      case 'diamond-rush':
-        return <DiamondRush {...props} />;
+      case 'pet-plinko':
+        return <PetPlinko {...props} />;
+      case 'pet-crash':
+        return <PetCrash {...props} />;
+      case 'pet-wheel':
+        return <PetWheel {...props} />;
       case 'lucky-tiles':
         return <LuckyTiles {...props} />;
+      case 'diamond-rush':
+        return <DiamondRush {...props} />;
       case 'chest-breakers':
         return <ChestBreakers {...props} />;
-      case 'hide-and-seek':
-        return <HugeHideAndSeek {...props} />;
-      case 'pet-mountain':
-        return <PetMountain {...props} />;
     }
   };
 

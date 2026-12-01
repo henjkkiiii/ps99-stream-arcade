@@ -244,12 +244,10 @@ export const LuckyTiles: React.FC<MinigameProps> = ({
         >
           {tiles.map((tileState, idx) => {
             const occupants = players.filter((p) => p.alive && p.tileIdx === idx);
-            const tileBg = TILE_COLORS[idx % TILE_COLORS.length];
             return (
               <div
                 key={idx}
-                className={`survival-tile tile-${tileState}`}
-                style={tileState === 'safe' ? { backgroundColor: tileBg } : undefined}
+                className={`mine-tile tile-${tileState}`}
               >
                 <div className="tile-occupants">
                   {occupants.map((o) => (

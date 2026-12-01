@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
+  CircleDot,
   Copy,
-  Crown,
+  Disc,
   ExternalLink,
-  Eye,
   Gem,
   Gift,
   Grid,
@@ -13,15 +13,14 @@ import {
   KeyRound,
   Lock,
   MessageSquare,
-  Mountain,
   PackageOpen,
   Play,
   Radio,
   RotateCcw,
   Settings,
   Shuffle,
-  Sparkles,
   Trash2,
+  TrendingUp,
   Unlock,
   UserPlus,
   Users,
@@ -44,12 +43,12 @@ import { PetSprite } from './components/PetSprite';
 import { PetLibraryModal } from './components/PetLibraryModal';
 import { StageView } from './components/StageView';
 import { CaseOpening } from './games/CaseOpening';
-import { TitanicSays } from './games/TitanicSays';
-import { DiamondRush } from './games/DiamondRush';
+import { PetPlinko } from './games/PetPlinko';
+import { PetCrash } from './games/PetCrash';
+import { PetWheel } from './games/PetWheel';
 import { LuckyTiles } from './games/LuckyTiles';
+import { DiamondRush } from './games/DiamondRush';
 import { ChestBreakers } from './games/ChestBreakers';
-import { HugeHideAndSeek } from './games/HugeHideAndSeek';
-import { PetMountain } from './games/PetMountain';
 import { extractGiveawayRobloxUsername } from './utils/chatIntegration';
 import { pickRandomPet } from './utils/petHelpers';
 import { sound } from './utils/sound';
@@ -72,13 +71,13 @@ const DEFAULT_SETTINGS: GameSettings = {
 };
 
 const GAMES: Array<{ id: MinigameId; label: string; icon: React.ReactNode }> = [
-  { id: 'cases', label: 'Case Opening', icon: <PackageOpen size={16} /> },
-  { id: 'titanic-says', label: 'Titanic Says', icon: <Crown size={16} /> },
+  { id: 'cases', label: 'Case Battles', icon: <PackageOpen size={16} /> },
+  { id: 'pet-plinko', label: 'Pet Plinko', icon: <CircleDot size={16} /> },
+  { id: 'pet-crash', label: 'Pet Crash', icon: <TrendingUp size={16} /> },
+  { id: 'pet-wheel', label: 'Pet Wheel', icon: <Disc size={16} /> },
+  { id: 'lucky-tiles', label: 'Lucky Mines', icon: <Grid size={16} /> },
   { id: 'diamond-rush', label: 'Diamond Rush', icon: <Gem size={16} /> },
-  { id: 'lucky-tiles', label: 'Lucky Tiles', icon: <Grid size={16} /> },
   { id: 'chest-breakers', label: 'Chest Breakers', icon: <Hammer size={16} /> },
-  { id: 'hide-and-seek', label: 'Huge Hide & Seek', icon: <Eye size={16} /> },
-  { id: 'pet-mountain', label: 'Pet Mountain', icon: <Mountain size={16} /> },
 ];
 
 const SIM_ROBLOX_NAMES = [
@@ -612,18 +611,18 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
     switch (activeGame) {
       case 'cases':
         return <CaseOpening {...props} />;
-      case 'titanic-says':
-        return <TitanicSays {...props} />;
-      case 'diamond-rush':
-        return <DiamondRush {...props} />;
+      case 'pet-plinko':
+        return <PetPlinko {...props} />;
+      case 'pet-crash':
+        return <PetCrash {...props} />;
+      case 'pet-wheel':
+        return <PetWheel {...props} />;
       case 'lucky-tiles':
         return <LuckyTiles {...props} />;
+      case 'diamond-rush':
+        return <DiamondRush {...props} />;
       case 'chest-breakers':
         return <ChestBreakers {...props} />;
-      case 'hide-and-seek':
-        return <HugeHideAndSeek {...props} />;
-      case 'pet-mountain':
-        return <PetMountain {...props} />;
     }
   };
 
