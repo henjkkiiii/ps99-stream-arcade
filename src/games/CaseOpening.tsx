@@ -24,8 +24,8 @@ interface CaseLane {
 }
 
 const TILE_STEP = 112; // 104px tile + 8px gap
-const TOTAL_TILES = 36;
-const WIN_IDX = 29;
+const TOTAL_TILES = 52;
+const WIN_IDX = 40;
 
 const VARIANT_MULT: Record<PetVariant, number> = {
   Normal: 1,
@@ -68,6 +68,7 @@ export const CaseOpening: React.FC<MinigameProps> = ({
   const rafRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
   const lastCmdRef = useRef<number>(0);
+  const vpRef = useRef<HTMLDivElement | null>(null);
 
   const speedMult = settings.gameSpeed === 'turbo' ? 0.45 : settings.gameSpeed === 'fast' ? 0.7 : 1;
 
@@ -139,7 +140,7 @@ export const CaseOpening: React.FC<MinigameProps> = ({
 
   const initLanes = (list: Participant[]): CaseLane[] =>
     list.map((p) => {
-      const placeholder = Array.from({ length: 12 }, () => rollWeightedDrop());
+      const placeholder = Array.from({ length: 20 }, () => rollWeightedDrop());
       return {
         participant: p,
         strip: placeholder,
@@ -198,8 +199,9 @@ export const CaseOpening: React.FC<MinigameProps> = ({
 
     const durationMs = 4600 * speedMult;
     const startTime = performance.now();
-    // Target offset puts WIN_IDX centered in ~360px viewport (center ~ 180px - 52px = 128px)
-    const targetOffset = WIN_IDX * TILE_STEP - 128;
+    const vpWidth = vpRef.current?.clientWidth || 720;
+    const centerOffset = vpWidth / 2 - 52; // 52 = half of 104px tile
+    const targetOffset = Math.max(0, WIN_IDX * TILE_STEP - centerOffset);
     let lastTickStep = -1;
 
     const frame = (now: number) => {
@@ -317,7 +319,7 @@ export const CaseOpening: React.FC<MinigameProps> = ({
         </div>
       ) : (
         <div className="cases-battle-list">
-          {lanes.map((lane) => (
+          {lanes.map((lane, laneIdx) => (
             <div
               key={lane.participant.id}
               className={`case-lane ${lane.settled && lane.drop ? `tier-${lane.drop.tier}` : ''} ${
@@ -334,7 +336,7 @@ export const CaseOpening: React.FC<MinigameProps> = ({
                 )}
               </div>
 
-              <div className="case-reel-viewport">
+              <div className="case-reel-viewport" ref={laneIdx === 0 ? vpRef : undefined}>
                 <div className="case-center-pin" />
                 <div
                   className="case-reel-track"

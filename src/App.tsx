@@ -715,11 +715,12 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
               </span>
             </div>
 
-            <div className="prize-input-wrap">
+            <div className="prize-input-wrap" title="Set the prize for the winner before starting">
               <Gift size={15} />
+              <span className="prize-label">PRIZE:</span>
               <input
                 type="text"
-                placeholder="Winner Reward (e.g. 10M Diamonds)"
+                placeholder="Set winner prize (e.g. 10M Diamonds)"
                 value={settings.winnerPrize}
                 onChange={(e) => setSettings((s) => ({ ...s, winnerPrize: e.target.value }))}
               />

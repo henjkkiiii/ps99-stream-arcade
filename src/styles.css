@@ -1899,3 +1899,80 @@ h4 {
 .case-reel-viewport {
   max-width: 100%;
 }
+
+/* --- Unified ps99-casino Sleek Stage Surfaces & Centered Winner Modal --- */
+.prize-label {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #ffc531;
+}
+
+.prize-input-wrap {
+  background: rgba(255, 197, 49, 0.12);
+  border: 1.5px solid rgba(255, 197, 49, 0.6);
+  max-width: 320px;
+}
+
+.winner-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(8, 9, 15, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+.winner-card {
+  background: #12151f;
+  border: 2px solid #ffc531;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75), 0 0 36px rgba(255, 197, 49, 0.22);
+}
+
+.env-cases,
+.env-titanic,
+.env-diamonds,
+.env-tiles,
+.env-chests,
+.env-hide-seek,
+.env-mountain {
+  background:
+    radial-gradient(900px 420px at 50% -10%, rgba(79, 107, 255, 0.16), transparent 65%),
+    #0b0d14;
+}
+
+.stage-canvas-box {
+  border: 1px solid #222842;
+  box-shadow: none;
+  border-radius: 16px;
+}
+
+.stage-title-badge {
+  background: #12151f;
+  border: 1px solid #2e3552;
+  box-shadow: none;
+  color: #eef1ff;
+  font-size: 1rem;
+  border-radius: 10px;
+}
+
+.royale-counter {
+  background: #12151f;
+  border: 1px solid #222842;
+  border-radius: 10px;
+  font-size: 0.84rem;
+}
+
+.control-sidebar {
+  background: #12151f;
+  border: 1px solid #222842;
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+.btn-chunky {
+  border-radius: 10px;
+  border-width: 1px;
+  border-bottom-width: 3px;
+  box-shadow: none;
+}
