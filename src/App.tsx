@@ -649,7 +649,14 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
               <button
                 key={g.id}
                 className={`nav-link ${activeGame === g.id ? 'active' : ''}`}
-                onClick={() => setActiveGame(g.id)}
+                onClick={() => {
+                  if (g.id !== activeGame) {
+                    setActiveGame(g.id);
+                    setParticipants([]);
+                    setEntriesOpen(true);
+                    setLastCommand({ type: 'RESET_GAME', nonce: Date.now() + Math.random() });
+                  }
+                }}
               >
                 <span className="nav-icon">{g.icon}</span>
                 <span>{g.label}</span>
