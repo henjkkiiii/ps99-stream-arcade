@@ -15,6 +15,7 @@ interface SumoBody {
   alive: boolean;
   fallProgress: number; // 0 when alive, 0->1 when falling into void
   dashCooldown: number;
+  powerUntil: number;
   lastHitBy: string | null;
 }
 
@@ -81,6 +82,8 @@ export const PetSumo: React.FC<MinigameProps> = ({
     bodies: SumoBody[];
     sparks: SumoSpark[];
     popups: SumoPopup[];
+    orb: { x: number; y: number } | null;
+    nextOrbAt: number;
     arenaRadius: number; // starts 0.88 -> shrinks to 0.24
     fighting: boolean;
     shakeUntil: number;
@@ -88,6 +91,8 @@ export const PetSumo: React.FC<MinigameProps> = ({
     bodies: [],
     sparks: [],
     popups: [],
+    orb: null,
+    nextOrbAt: 0,
     arenaRadius: 0.88,
     fighting: false,
     shakeUntil: 0,
@@ -106,6 +111,7 @@ export const PetSumo: React.FC<MinigameProps> = ({
         alive: true,
         fallProgress: 0,
         dashCooldown: 0.6 + Math.random() * 1.4,
+        powerUntil: 0,
         lastHitBy: null,
       };
     });
@@ -116,6 +122,8 @@ export const PetSumo: React.FC<MinigameProps> = ({
         bodies: makeBodies(participants),
         sparks: [],
         popups: [],
+        orb: null,
+        nextOrbAt: 0,
         arenaRadius: 0.88,
         fighting: false,
         shakeUntil: 0,
@@ -160,6 +168,28 @@ export const PetSumo: React.FC<MinigameProps> = ({
         st.arenaRadius = Math.max(0.22, st.arenaRadius - 0.0085 * speedRef.current * dt);
 
         const aliveBodies = st.bodies.filter((b) => b.alive);
+
+        // Spawn Golden Power-Up Orb every ~7s
+        if (!st.orb && now > st.nextOrbAt) {
+          const a = Math.random() * Math.PI * 2;
+          const r = Math.random() * st.arenaRadius * 0.5;
+          st.orb = { x: Math.cos(a) * r, y: Math.sin(a) * r };
+        }
+
+        // Check orb pickup
+        if (st.orb) {
+          for (const b of aliveBodies) {
+            if (Math.hypot(b.x - st.orb.x, b.y - st.orb.y) < 0.14) {
+              b.powerUntil = now + 5500;
+              st.orb = null;
+              st.nextOrbAt = now + 7500;
+              sound.playHatch();
+              st.popups.push({ x: b.x, y: b.y, text: 'SUPER SLAM 2x!', color: '#ffc531', life: 1.2 });
+              setAnnouncement(`POWER-UP! ${b.participant.displayName} grabbed SUPER SLAM (2x Knockback)!`);
+              break;
+            }
+          }
+        }
 
         // AI steering & dashes
         for (const b of aliveBodies) {
@@ -221,11 +251,12 @@ export const PetSumo: React.FC<MinigameProps> = ({
               b.x += nx * overlap;
               b.y += ny * overlap;
 
-              const knock = 0.72 + Math.random() * 0.38;
-              a.vx -= nx * knock;
-              a.vy -= ny * knock;
-              b.vx += nx * knock;
-              b.vy += ny * knock;
+              const knockA = (0.72 + Math.random() * 0.38) * (now < b.powerUntil ? 1.85 : 1);
+              const knockB = (0.72 + Math.random() * 0.38) * (now < a.powerUntil ? 1.85 : 1);
+              a.vx -= nx * knockA;
+              a.vy -= ny * knockA;
+              b.vx += nx * knockB;
+              b.vy += ny * knockB;
 
               a.lastHitBy = b.participant.displayName;
               b.lastHitBy = a.participant.displayName;
@@ -343,6 +374,24 @@ export const PetSumo: React.FC<MinigameProps> = ({
       ctx.stroke();
       ctx.setLineDash([]);
 
+      // Golden Power-Up Orb
+      if (st.orb && st.fighting) {
+        const ox = cx + st.orb.x * scale;
+        const oy = cy + st.orb.y * scale;
+        ctx.save();
+        ctx.shadowColor = '#ffc531';
+        ctx.shadowBlur = 20;
+        ctx.fillStyle = '#ffc531';
+        ctx.beginPath();
+        ctx.arc(ox, oy, 11 + Math.sin(now * 0.01) * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = '800 10px Poppins, sans-serif';
+        ctx.fillStyle = '#0b0d14';
+        ctx.textAlign = 'center';
+        ctx.fillText('2x', ox, oy + 3.5);
+        ctx.restore();
+      }
+
       // Sparks
       for (const s of st.sparks) {
         ctx.globalAlpha = Math.max(0, s.life);
@@ -422,6 +471,8 @@ export const PetSumo: React.FC<MinigameProps> = ({
       bodies: makeBodies(participants),
       sparks: [],
       popups: [],
+      orb: null,
+      nextOrbAt: performance.now() + 4000,
       arenaRadius: 0.88,
       fighting: true,
       shakeUntil: 0,

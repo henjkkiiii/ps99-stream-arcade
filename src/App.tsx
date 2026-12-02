@@ -26,6 +26,7 @@ import {
   Users,
   Volume2,
   VolumeX,
+  Zap,
 } from 'lucide-react';
 import {
   ChatMessage,
@@ -46,6 +47,7 @@ import { CaseOpening } from './games/CaseOpening';
 import { HugeHideAndSeek } from './games/HugeHideAndSeek';
 import { PetPlinko } from './games/PetPlinko';
 import { PetSumo } from './games/PetSumo';
+import { PetLasers } from './games/PetLasers';
 import { PetWheel } from './games/PetWheel';
 import { LuckyTiles } from './games/LuckyTiles';
 import { DiamondRush } from './games/DiamondRush';
@@ -70,14 +72,55 @@ const DEFAULT_SETTINGS: GameSettings = {
   tileGridSize: 5,
 };
 
-const GAMES: Array<{ id: MinigameId; label: string; icon: React.ReactNode }> = [
-  { id: 'cases', label: 'Case Battles', icon: <PackageOpen size={16} /> },
-  { id: 'hide-and-seek', label: 'Huge Hide & Seek', icon: <Eye size={16} /> },
-  { id: 'pet-sumo', label: 'Pet Sumo', icon: <Swords size={16} /> },
-  { id: 'pet-plinko', label: 'Pet Plinko', icon: <CircleDot size={16} /> },
-  { id: 'pet-wheel', label: 'Pet Wheel', icon: <Disc size={16} /> },
-  { id: 'lucky-tiles', label: 'Disco Mines', icon: <Grid size={16} /> },
-  { id: 'diamond-rush', label: 'Diamond Rush', icon: <Gem size={16} /> },
+const GAMES: Array<{ id: MinigameId; label: string; desc: string; icon: React.ReactNode }> = [
+  {
+    id: 'cases',
+    label: 'Case Battles',
+    desc: 'Multi-round PS99 crate battle — highest total RAP gem value wins!',
+    icon: <PackageOpen size={16} />,
+  },
+  {
+    id: 'hide-and-seek',
+    label: 'Huge Hide & Seek',
+    desc: 'Pitch-black horror hunt — survive the unpredictable Huge Seeker!',
+    icon: <Eye size={16} />,
+  },
+  {
+    id: 'pet-sumo',
+    label: 'Pet Sumo',
+    desc: 'Shrinking knockback ring with 2x Super Slam orbs — last pet standing!',
+    icon: <Swords size={16} />,
+  },
+  {
+    id: 'pet-lasers',
+    label: 'Laser Dodge',
+    desc: 'Survive escalating neon boss laser waves — don’t get zapped!',
+    icon: <Zap size={16} />,
+  },
+  {
+    id: 'pet-plinko',
+    label: 'Pet Plinko',
+    desc: 'Multi-round pyramid drop — lowest multiplier is eliminated each round!',
+    icon: <CircleDot size={16} />,
+  },
+  {
+    id: 'pet-wheel',
+    label: 'Pet Wheel',
+    desc: 'Elimination neon prize wheel — last pet on the wheel wins!',
+    icon: <Disc size={16} />,
+  },
+  {
+    id: 'lucky-tiles',
+    label: 'Disco Mines',
+    desc: 'Spinning disco floor — step off the 3 glowing red mines before BOOM!',
+    icon: <Grid size={16} />,
+  },
+  {
+    id: 'diamond-rush',
+    label: 'Diamond Rush',
+    desc: 'Grab cyan, pink (+3), and gold (+5) gems — lowest collector is out!',
+    icon: <Gem size={16} />,
+  },
 ];
 
 const SIM_ROBLOX_NAMES = [
@@ -623,6 +666,8 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
         return <PetPlinko {...props} />;
       case 'pet-sumo':
         return <PetSumo {...props} />;
+      case 'pet-lasers':
+        return <PetLasers {...props} />;
       case 'pet-wheel':
         return <PetWheel {...props} />;
       case 'lucky-tiles':
@@ -654,6 +699,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
               <button
                 key={g.id}
                 className={`nav-link ${activeGame === g.id ? 'active' : ''}`}
+                title={g.desc}
                 onClick={() => {
                   if (g.id !== activeGame) {
                     setActiveGame(g.id);

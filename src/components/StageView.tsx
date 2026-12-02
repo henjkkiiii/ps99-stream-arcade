@@ -5,6 +5,7 @@ import { CaseOpening } from '../games/CaseOpening';
 import { HugeHideAndSeek } from '../games/HugeHideAndSeek';
 import { PetPlinko } from '../games/PetPlinko';
 import { PetSumo } from '../games/PetSumo';
+import { PetLasers } from '../games/PetLasers';
 import { PetWheel } from '../games/PetWheel';
 import { LuckyTiles } from '../games/LuckyTiles';
 import { DiamondRush } from '../games/DiamondRush';
@@ -109,6 +110,8 @@ export const StageView: React.FC<StageViewProps> = ({ pets, eggs, rap }) => {
         return <PetPlinko {...props} />;
       case 'pet-sumo':
         return <PetSumo {...props} />;
+      case 'pet-lasers':
+        return <PetLasers {...props} />;
       case 'pet-wheel':
         return <PetWheel {...props} />;
       case 'lucky-tiles':

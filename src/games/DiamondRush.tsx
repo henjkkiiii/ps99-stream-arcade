@@ -101,13 +101,17 @@ export const DiamondRush: React.FC<MinigameProps> = ({
   });
 
   const makeDiamonds = (count: number, startId = 1): DiamondNode[] =>
-    Array.from({ length: count }, (_, i) => ({
-      id: startId + i,
-      x: 0.08 + Math.random() * 0.84,
-      y: 0.12 + Math.random() * 0.76,
-      value: Math.random() < 0.22 ? 3 : 1,
-      phase: Math.random() * Math.PI * 2,
-    }));
+    Array.from({ length: count }, (_, i) => {
+      const roll = Math.random();
+      const value = roll < 0.08 ? 5 : roll < 0.28 ? 3 : 1;
+      return {
+        id: startId + i,
+        x: 0.08 + Math.random() * 0.84,
+        y: 0.12 + Math.random() * 0.76,
+        value,
+        phase: Math.random() * Math.PI * 2,
+      };
+    });
 
   const makePets = (list: Participant[]): RushPet[] =>
     list.map((p, i) => ({
@@ -316,12 +320,13 @@ export const DiamondRush: React.FC<MinigameProps> = ({
       for (const d of st.diamonds) {
         const px = d.x * w;
         const py = d.y * h + Math.sin(now * 0.005 + d.phase) * 3;
-        const r = d.value > 1 ? 11 : 7;
+        const r = d.value >= 5 ? 14 : d.value > 1 ? 10.5 : 7;
+        const col = d.value >= 5 ? '#ffc531' : d.value > 1 ? '#ec4899' : '#38d9ff';
         ctx.save();
         ctx.translate(px, py);
-        ctx.shadowColor = d.value > 1 ? '#ec4899' : '#38d9ff';
-        ctx.shadowBlur = 12;
-        ctx.fillStyle = d.value > 1 ? '#ec4899' : '#38d9ff';
+        ctx.shadowColor = col;
+        ctx.shadowBlur = d.value >= 5 ? 18 : 12;
+        ctx.fillStyle = col;
         ctx.beginPath();
         ctx.moveTo(0, -r);
         ctx.lineTo(r * 0.85, 0);

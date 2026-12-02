@@ -3,8 +3,9 @@ export type PetVariant = 'Normal' | 'Golden' | 'Rainbow' | 'Shiny';
 export type MinigameId =
   | 'cases'
   | 'hide-and-seek'
-  | 'pet-plinko'
   | 'pet-sumo'
+  | 'pet-lasers'
+  | 'pet-plinko'
   | 'pet-wheel'
   | 'lucky-tiles'
   | 'diamond-rush';
