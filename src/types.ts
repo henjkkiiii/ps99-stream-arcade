@@ -2,6 +2,7 @@ export type PetVariant = 'Normal' | 'Golden' | 'Rainbow' | 'Shiny';
 
 export type MinigameId =
   | 'cases'
+  | 'guess-huge'
   | 'hide-and-seek'
   | 'pet-sumo'
   | 'pet-lasers'

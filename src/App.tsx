@@ -9,6 +9,7 @@ import {
   Gem,
   Gift,
   Grid,
+  HelpCircle,
   History,
   KeyRound,
   Lock,
@@ -44,6 +45,7 @@ import { PetSprite } from './components/PetSprite';
 import { PetLibraryModal } from './components/PetLibraryModal';
 import { StageView } from './components/StageView';
 import { CaseOpening } from './games/CaseOpening';
+import { GuessTheHuge } from './games/GuessTheHuge';
 import { HugeHideAndSeek } from './games/HugeHideAndSeek';
 import { PetPlinko } from './games/PetPlinko';
 import { PetSumo } from './games/PetSumo';
@@ -78,6 +80,12 @@ const GAMES: Array<{ id: MinigameId; label: string; desc: string; icon: React.Re
     label: 'Case Battles',
     desc: 'Multi-round PS99 crate battle — highest total RAP gem value wins!',
     icon: <PackageOpen size={16} />,
+  },
+  {
+    id: 'guess-huge',
+    label: 'Guess the Huge',
+    desc: '50 Huge pets! Chat guesses live — 1 new hint drops every 50 seconds!',
+    icon: <HelpCircle size={16} />,
   },
   {
     id: 'hide-and-seek',
@@ -648,6 +656,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
       pets,
       eggs,
       rap,
+      latestChat: chatMessages[0] || null,
       command: lastCommand,
       isStage: false,
       onRequestStart: () => {
@@ -660,6 +669,8 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
     switch (activeGame) {
       case 'cases':
         return <CaseOpening {...props} />;
+      case 'guess-huge':
+        return <GuessTheHuge {...props} />;
       case 'hide-and-seek':
         return <HugeHideAndSeek {...props} />;
       case 'pet-plinko':

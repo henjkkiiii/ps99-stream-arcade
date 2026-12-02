@@ -1,4 +1,12 @@
-import { EggRecord, GameCommand, GameHistoryEntry, GameSettings, Participant, PetRecord } from '../types';
+import {
+  ChatMessage,
+  EggRecord,
+  GameCommand,
+  GameHistoryEntry,
+  GameSettings,
+  Participant,
+  PetRecord,
+} from '../types';
 
 export interface MinigameProps {
   participants: Participant[];
@@ -6,6 +14,7 @@ export interface MinigameProps {
   pets: PetRecord[];
   eggs: EggRecord[];
   rap: Record<string, number>;
+  latestChat?: ChatMessage | null;
   command: GameCommand | null;
   isStage?: boolean;
   onRequestStart?: () => void;

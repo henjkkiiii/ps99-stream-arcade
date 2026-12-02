@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Gift } from 'lucide-react';
 import { EggRecord, GameSettings, MinigameId, PetRecord, SyncState } from '../types';
 import { CaseOpening } from '../games/CaseOpening';
+import { GuessTheHuge } from '../games/GuessTheHuge';
 import { HugeHideAndSeek } from '../games/HugeHideAndSeek';
 import { PetPlinko } from '../games/PetPlinko';
 import { PetSumo } from '../games/PetSumo';
@@ -104,6 +105,8 @@ export const StageView: React.FC<StageViewProps> = ({ pets, eggs, rap }) => {
     switch (id) {
       case 'cases':
         return <CaseOpening {...props} />;
+      case 'guess-huge':
+        return <GuessTheHuge {...props} />;
       case 'hide-and-seek':
         return <HugeHideAndSeek {...props} />;
       case 'pet-plinko':

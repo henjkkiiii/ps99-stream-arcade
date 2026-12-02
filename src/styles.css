@@ -1050,3 +1050,106 @@ h4 {
   background: #ffc531;
   color: #0b0d14;
 }
+
+/* Guess the Huge */
+.guess-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 240px;
+  gap: 14px;
+}
+
+.guess-main-card {
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.guess-silhouette-box {
+  width: 190px;
+  height: 190px;
+  border-radius: 20px;
+  background: radial-gradient(circle, rgba(79, 107, 255, 0.18), rgba(11, 13, 20, 0.9));
+  border: 1px solid var(--border-light);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.guess-pet-img {
+  width: 150px;
+  height: 150px;
+  object-fit: contain;
+  transition: filter 0.6s ease;
+}
+
+.guess-masked-title {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--gold);
+  text-align: center;
+}
+
+.hint-progress-bar {
+  width: min(340px, 100%);
+  height: 7px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.hint-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--gem), var(--gold));
+  transition: width 0.5s linear;
+}
+
+.hints-stack {
+  width: min(480px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hint-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid rgba(255, 197, 49, 0.35);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.hint-chip svg { color: var(--gold); flex-shrink: 0; }
+.hint-chip.muted { border-color: var(--border); color: var(--text-muted); justify-content: center; }
+
+.guess-feed-col {
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow-y: auto;
+}
+
+.guess-feed-col h4 {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--gem);
+}
