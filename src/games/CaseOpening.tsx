@@ -67,6 +67,7 @@ export const CaseOpening: React.FC<MinigameProps> = ({
   rap,
   command,
   isStage,
+  onRequestStart,
   onGameEnd,
 }) => {
   const [totalRounds, setTotalRounds] = useState<3 | 5 | 8 | 10>(5);
@@ -408,7 +409,7 @@ export const CaseOpening: React.FC<MinigameProps> = ({
             <button
               className="btn-chunky btn-green"
               disabled={participants.length < 2 || status === 'spinning'}
-              onClick={startBattle}
+              onClick={() => (onRequestStart ? onRequestStart() : startBattle())}
             >
               <Play size={15} />
               Start Battle

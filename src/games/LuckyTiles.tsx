@@ -27,6 +27,7 @@ export const LuckyTiles: React.FC<MinigameProps> = ({
   settings,
   command,
   isStage,
+  onRequestStart,
   onGameEnd,
 }) => {
   const gridDim = Math.max(4, Math.min(6, settings.tileGridSize || 5));
@@ -245,7 +246,7 @@ export const LuckyTiles: React.FC<MinigameProps> = ({
             <button
               className="btn-chunky btn-green"
               disabled={participants.length < 2 || phase === 'spinning' || phase === 'detonated'}
-              onClick={startDiscoMines}
+              onClick={() => (onRequestStart ? onRequestStart() : startDiscoMines())}
             >
               <Play size={15} />
               Spin Disco Floor

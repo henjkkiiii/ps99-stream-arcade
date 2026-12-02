@@ -607,6 +607,10 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
       rap,
       command: lastCommand,
       isStage: false,
+      onRequestStart: () => {
+        setPrizeDraft(settings.winnerPrize || '');
+        setPrizePromptOpen(true);
+      },
       onGameEnd: recordGameEnd,
     };
 
@@ -729,17 +733,6 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
           </div>
 
           <div className="topbar-right">
-            <button
-              className="btn-chunky btn-green"
-              onClick={() => {
-                setPrizeDraft(settings.winnerPrize || '');
-                setPrizePromptOpen(true);
-              }}
-              disabled={participants.length < 2}
-            >
-              <Play size={15} />
-              Start Round
-            </button>
             <button className="btn-chunky btn-red" onClick={startNewGiveaway}>
               <RotateCcw size={15} />
               New Giveaway

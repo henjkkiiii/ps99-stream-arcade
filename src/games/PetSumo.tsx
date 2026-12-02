@@ -40,6 +40,7 @@ export const PetSumo: React.FC<MinigameProps> = ({
   settings,
   command,
   isStage,
+  onRequestStart,
   onGameEnd,
 }) => {
   const [status, setStatus] = useState<'idle' | 'fighting' | 'finished'>('idle');
@@ -461,7 +462,7 @@ export const PetSumo: React.FC<MinigameProps> = ({
             <button
               className="btn-chunky btn-green"
               disabled={participants.length < 2 || status === 'fighting'}
-              onClick={startFight}
+              onClick={() => (onRequestStart ? onRequestStart() : startFight())}
             >
               <Play size={15} />
               Start Brawl

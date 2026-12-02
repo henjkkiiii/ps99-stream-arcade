@@ -47,6 +47,7 @@ export const DiamondRush: React.FC<MinigameProps> = ({
   settings,
   command,
   isStage,
+  onRequestStart,
   onGameEnd,
 }) => {
   const [status, setStatus] = useState<'idle' | 'playing' | 'finished'>('idle');
@@ -468,7 +469,7 @@ export const DiamondRush: React.FC<MinigameProps> = ({
             <button
               className="btn-chunky btn-blue"
               disabled={participants.length < 2 || status === 'playing'}
-              onClick={startGame}
+              onClick={() => (onRequestStart ? onRequestStart() : startGame())}
             >
               <Play size={16} />
               Start Rush

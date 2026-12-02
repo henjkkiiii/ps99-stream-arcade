@@ -8,5 +8,6 @@ export interface MinigameProps {
   rap: Record<string, number>;
   command: GameCommand | null;
   isStage?: boolean;
+  onRequestStart?: () => void;
   onGameEnd?: (entry: Omit<GameHistoryEntry, 'id' | 'timestamp'>) => void;
 }

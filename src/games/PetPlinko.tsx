@@ -44,6 +44,7 @@ export const PetPlinko: React.FC<MinigameProps> = ({
   settings,
   command,
   isStage,
+  onRequestStart,
   onGameEnd,
 }) => {
   const [status, setStatus] = useState<'idle' | 'dropping' | 'finished'>('idle');
@@ -391,7 +392,7 @@ export const PetPlinko: React.FC<MinigameProps> = ({
             <button
               className="btn-chunky btn-green"
               disabled={participants.length < 2 || status === 'dropping'}
-              onClick={startDrop}
+              onClick={() => (onRequestStart ? onRequestStart() : startDrop())}
             >
               <Play size={15} />
               Drop Pets

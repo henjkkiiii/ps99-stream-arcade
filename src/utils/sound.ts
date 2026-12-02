@@ -2,9 +2,15 @@ class SoundEngine {
   public enabled = true;
   public volume = 0.55;
   private cache = new Map<string, HTMLAudioElement>();
+  private lastPlayed = new Map<string, number>();
 
-  private playFile(file: string, volScale = 1, playbackRate = 1) {
+  private playFile(file: string, volScale = 1, minGapMs = 45) {
     if (!this.enabled || typeof window === 'undefined') return;
+    const now = performance.now();
+    const prev = this.lastPlayed.get(file) || 0;
+    if (now - prev < minGapMs) return;
+    this.lastPlayed.set(file, now);
+
     try {
       let base = this.cache.get(file);
       if (!base) {
@@ -14,7 +20,6 @@ class SoundEngine {
       }
       const node = base.cloneNode(true) as HTMLAudioElement;
       node.volume = Math.max(0, Math.min(1, this.volume * volScale));
-      node.playbackRate = playbackRate;
       node.play().catch(() => {});
     } catch {
       // Ignore autoplay blocks
@@ -22,45 +27,43 @@ class SoundEngine {
   }
 
   playJoin() {
-    this.playFile('coins.ogg', 0.8);
+    this.playFile('coin.wav', 0.75, 60);
   }
 
   playStart() {
-    this.playFile('open.ogg', 0.9);
+    this.playFile('whoosh.wav', 0.85, 100);
   }
 
-  playTick(pitchBoost = 0) {
-    const rate = 1 + Math.min(0.45, pitchBoost / 500);
-    this.playFile('tick.ogg', 0.65, rate);
+  playTick(_pitchBoost = 0) {
+    this.playFile('click.wav', 0.55, 45);
   }
 
   playPeg() {
-    this.playFile('peg.ogg', 0.6);
+    this.playFile('peg.ogg', 0.55, 55);
   }
 
   playBounce() {
-    this.playFile('gem.ogg', 0.75);
+    this.playFile('sparkle.wav', 0.7, 70);
   }
 
   playEliminate() {
-    this.playFile('lose.ogg', 0.9);
+    this.playFile('error.wav', 0.85, 120);
   }
 
   playHeartbeat() {
-    this.playFile('boom-low.ogg', 0.85, 0.85);
+    this.playFile('boom-low.ogg', 0.7, 450);
   }
 
   playScare() {
-    this.playFile('explode.ogg', 1.0, 0.9);
-    this.playFile('boom-low.ogg', 1.0, 0.7);
+    this.playFile('explode.ogg', 0.95, 150);
   }
 
   playHatch() {
-    this.playFile('reveal.ogg', 0.95);
+    this.playFile('claim.wav', 0.85, 120);
   }
 
   playWin() {
-    this.playFile('bigwin.wav', 1.0);
+    this.playFile('fanfare.wav', 1.0, 250);
   }
 }
 

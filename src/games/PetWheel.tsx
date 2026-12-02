@@ -22,6 +22,7 @@ export const PetWheel: React.FC<MinigameProps> = ({
   settings,
   command,
   isStage,
+  onRequestStart,
   onGameEnd,
 }) => {
   const [mode, setMode] = useState<'elim' | 'instant'>('elim');
@@ -78,10 +79,14 @@ export const PetWheel: React.FC<MinigameProps> = ({
     startTime: 0,
     duration: 6800,
     lastSlice: -1,
+    highlightId: null as string | null,
+    highlightText: '',
   });
 
   const triggerSingleSpin = () => {
     const st = wheelRef.current;
+    st.highlightId = null;
+    st.highlightText = '';
     st.spinning = true;
     st.startAngle = st.angle;
     st.targetDelta = (7 + Math.random() * 4) * Math.PI * 2;
@@ -131,30 +136,37 @@ export const PetWheel: React.FC<MinigameProps> = ({
               details: `Selected by the Neon Pet Wheel (${totalCountRef.current} entries)!`,
             });
           } else {
+            // Pause & highlight the landed slice clearly for 2.3s BEFORE removing it!
             sound.playEliminate();
+            st.highlightId = picked.id;
+            st.highlightText = `ELIMINATED: ${picked.displayName}`;
             const remaining = list.filter((p) => p.id !== picked.id);
-            activeListRef.current = remaining;
-            setActiveList(remaining);
 
             if (remaining.length <= 1) {
               const champ = remaining[0] || picked;
-              setWinner(champ);
-              setStatus('finished');
               setAnnouncement(`ELIMINATED: ${picked.displayName} — ${champ.displayName} WINS!`);
-              onGameEndRef.current?.({
-                game: 'pet-wheel',
-                winnerUsername: champ.displayName,
-                winnerPetName: champ.pet.name,
-                winnerVariant: champ.variant,
-                prize: prizeRef.current,
-                participantCount: totalCountRef.current,
-                details: 'Last pet standing on the Elimination Wheel!',
-              });
+              nextSpinTimerRef.current = window.setTimeout(() => {
+                activeListRef.current = remaining;
+                setActiveList(remaining);
+                setWinner(champ);
+                setStatus('finished');
+                onGameEndRef.current?.({
+                  game: 'pet-wheel',
+                  winnerUsername: champ.displayName,
+                  winnerPetName: champ.pet.name,
+                  winnerVariant: champ.variant,
+                  prize: prizeRef.current,
+                  participantCount: totalCountRef.current,
+                  details: 'Last pet standing on the Elimination Wheel!',
+                });
+              }, 2200 * speedRef.current);
             } else {
               setAnnouncement(`ELIMINATED: ${picked.displayName}! (${remaining.length} remaining)`);
               nextSpinTimerRef.current = window.setTimeout(() => {
+                activeListRef.current = remaining;
+                setActiveList(remaining);
                 triggerSingleSpin();
-              }, 2100 * speedRef.current);
+              }, 2400 * speedRef.current);
             }
           }
         }
@@ -198,14 +210,15 @@ export const PetWheel: React.FC<MinigameProps> = ({
         for (let i = 0; i < count; i++) {
           const a0 = st.angle + i * sliceRad;
           const a1 = a0 + sliceRad;
+          const isHighlighted = st.highlightId === list[i].id;
           ctx.beginPath();
           ctx.moveTo(cx, cy);
           ctx.arc(cx, cy, radius, a0, a1);
           ctx.closePath();
-          ctx.fillStyle = SLICE_PALETTE[i % SLICE_PALETTE.length];
+          ctx.fillStyle = isHighlighted ? '#ff4757' : SLICE_PALETTE[i % SLICE_PALETTE.length];
           ctx.fill();
-          ctx.strokeStyle = '#0b0d14';
-          ctx.lineWidth = 2;
+          ctx.strokeStyle = isHighlighted ? '#ffc531' : '#0b0d14';
+          ctx.lineWidth = isHighlighted ? 4 : 2;
           ctx.stroke();
 
           const mid = a0 + sliceRad / 2;
@@ -249,6 +262,23 @@ export const PetWheel: React.FC<MinigameProps> = ({
         ctx.strokeStyle = '#0b0d14';
         ctx.lineWidth = 2;
         ctx.stroke();
+
+        // Highlighted landed banner on wheel while paused
+        if (st.highlightText) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(11, 13, 20, 0.92)';
+          ctx.strokeStyle = '#ff4757';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(cx - 135, cy - 22, 270, 44, 12);
+          ctx.fill();
+          ctx.stroke();
+          ctx.font = '800 15px Poppins, sans-serif';
+          ctx.fillStyle = '#ff4757';
+          ctx.textAlign = 'center';
+          ctx.fillText(st.highlightText, cx, cy + 6);
+          ctx.restore();
+        }
       }
 
       ctx.restore();
@@ -330,7 +360,7 @@ export const PetWheel: React.FC<MinigameProps> = ({
             <button
               className="btn-chunky btn-green"
               disabled={participants.length < 2 || status === 'spinning'}
-              onClick={spinWheel}
+              onClick={() => (onRequestStart ? onRequestStart() : spinWheel())}
             >
               <Play size={15} />
               Spin Wheel
