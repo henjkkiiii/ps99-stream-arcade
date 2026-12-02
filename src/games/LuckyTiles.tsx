@@ -7,14 +7,20 @@ import { WinnerBanner } from '../components/WinnerBanner';
 import { sound } from '../utils/sound';
 
 const DISCO_COLORS = [
-  'rgba(56, 217, 255, 0.22)',
-  'rgba(236, 72, 153, 0.22)',
-  'rgba(255, 197, 49, 0.22)',
-  'rgba(139, 92, 246, 0.24)',
-  'rgba(34, 211, 122, 0.22)',
+  'rgba(56, 217, 255, 0.10)',
+  'rgba(236, 72, 153, 0.10)',
+  'rgba(255, 197, 49, 0.10)',
+  'rgba(139, 92, 246, 0.12)',
+  'rgba(34, 211, 122, 0.10)',
 ];
 
-const DISCO_BORDERS = ['#38d9ff', '#ec4899', '#ffc531', '#8b5cf6', '#22d37a'];
+const DISCO_BORDERS = [
+  'rgba(56, 217, 255, 0.35)',
+  'rgba(236, 72, 153, 0.35)',
+  'rgba(255, 197, 49, 0.35)',
+  'rgba(139, 92, 246, 0.38)',
+  'rgba(34, 211, 122, 0.35)',
+];
 
 interface TilePlayer {
   participant: Participant;
@@ -113,8 +119,9 @@ export const LuckyTiles: React.FC<MinigameProps> = ({
       setPlayers(currentPlayers);
       sound.playBounce();
 
-      const mineCount = Math.max(4, Math.floor(totalTiles * 0.34));
-      const totalSteps = 16;
+      // Only 3 mines on 5x5 (14% of tiles) so 1-2 die per round instead of wiping half the lobby!
+      const mineCount = Math.max(2, Math.min(4, Math.floor(totalTiles * 0.14)));
+      const totalSteps = 18;
       let step = 0;
 
       const spinStep = () => {
@@ -297,13 +304,13 @@ export const LuckyTiles: React.FC<MinigameProps> = ({
                 }
               >
                 {occupants.length === 0 && !isMine && (
-                  <Gem size={18} className="mine-tile-bg-icon safe-icon" />
+                  <Gem size={16} className="mine-tile-bg-icon safe-icon" />
                 )}
                 {isMine && (
-                  <Bomb
-                    size={isDetonatedMine ? 24 : 18}
-                    className={`mine-tile-bg-icon ${isDetonatedMine ? 'boom-icon' : 'warn-icon'}`}
-                  />
+                  <div className={`disco-mine-marker ${isDetonatedMine ? 'marker-boom' : ''}`}>
+                    <Bomb size={22} />
+                    <span>{isDetonatedMine ? 'BOOM!' : 'MINE'}</span>
+                  </div>
                 )}
                 <div className="tile-occupants">
                   {occupants.map((o) => (

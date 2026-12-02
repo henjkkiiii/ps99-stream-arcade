@@ -1011,21 +1011,42 @@ h4 {
 }
 
 .disco-mine-spin {
-  background: rgba(255, 197, 49, 0.25) !important;
-  border-color: #ffc531 !important;
-  box-shadow: 0 0 18px rgba(255, 197, 49, 0.55), inset 0 0 12px rgba(255, 197, 49, 0.3);
-  transform: scale(1.03);
+  background: rgba(255, 71, 87, 0.38) !important;
+  border: 2.5px solid #ff4757 !important;
+  box-shadow: 0 0 22px rgba(255, 71, 87, 0.65), inset 0 0 16px rgba(255, 71, 87, 0.35);
+  transform: scale(1.04);
+  z-index: 3;
 }
 
 .disco-boom {
-  background: rgba(255, 71, 87, 0.35) !important;
-  border-color: #ff4757 !important;
-  box-shadow: 0 0 22px rgba(255, 71, 87, 0.75);
-  animation: tileShake 0.14s infinite alternate;
+  background: #ff4757 !important;
+  border: 3px solid #ffc531 !important;
+  box-shadow: 0 0 30px rgba(255, 71, 87, 0.95);
+  animation: tileShake 0.12s infinite alternate;
+  z-index: 4;
 }
 
-.mine-tile-bg-icon.boom-icon {
-  top: 6px;
-  right: 6px;
-  color: #ff4757;
+.disco-mine-marker {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #ff4757;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.disco-mine-marker.marker-boom {
+  background: #ffc531;
+  color: #0b0d14;
 }
