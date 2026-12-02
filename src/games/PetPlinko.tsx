@@ -20,14 +20,23 @@ function bucketColor(idx: number, total: number): string {
 
 interface PlinkoDrop {
   participant: Participant;
-  path: number[]; // 0 or 1 at each row
-  progress: number; // 0 to ROWS
+  path: number[];
+  progress: number;
   speed: number;
   delay: number;
   landed: boolean;
   bucketIdx: number;
   mult: number;
   lastRow: number;
+  jitterX: number;
+}
+
+interface PlinkoPopup {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
 }
 
 export const PetPlinko: React.FC<MinigameProps> = ({
@@ -39,7 +48,7 @@ export const PetPlinko: React.FC<MinigameProps> = ({
 }) => {
   const [status, setStatus] = useState<'idle' | 'dropping' | 'finished'>('idle');
   const [roundNum, setRoundNum] = useState(0);
-  const [aliveIds, setAliveIds] = useState<string[]>([]);
+  const [aliveCount, setAliveCount] = useState(participants.length);
   const [announcement, setAnnouncement] = useState(
     'All pets drop down the Plinko pyramid each round — lowest multiplier is eliminated until 1 remains!'
   );
@@ -48,14 +57,27 @@ export const PetPlinko: React.FC<MinigameProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const dropsRef = useRef<PlinkoDrop[]>([]);
+  const popupsRef = useRef<PlinkoPopup[]>([]);
   const pegPulseRef = useRef<Record<string, number>>({});
   const bucketPulseRef = useRef<Record<number, number>>({});
   const rafRef = useRef<number | null>(null);
   const roundTimerRef = useRef<number | null>(null);
-  const roundHandledRef = useRef(false);
   const lastCmdRef = useRef<number>(0);
 
-  const speedMult = settings.gameSpeed === 'turbo' ? 1.8 : settings.gameSpeed === 'fast' ? 1.35 : 1;
+  // Refs to avoid stale closures in persistent 60fps loop
+  const statusRef = useRef<'idle' | 'dropping' | 'finished'>('idle');
+  const roundRef = useRef(0);
+  const roundHandledRef = useRef(false);
+  const speedRef = useRef(1);
+  const prizeRef = useRef(settings.winnerPrize);
+  const totalCountRef = useRef(participants.length);
+  const onGameEndRef = useRef(onGameEnd);
+
+  speedRef.current =
+    settings.gameSpeed === 'turbo' ? 1.8 : settings.gameSpeed === 'fast' ? 1.35 : 1;
+  prizeRef.current = settings.winnerPrize;
+  totalCountRef.current = participants.length;
+  onGameEndRef.current = onGameEnd;
 
   useEffect(() => {
     for (const p of participants) {
@@ -66,8 +88,36 @@ export const PetPlinko: React.FC<MinigameProps> = ({
         imgCacheRef.current.set(p.id, img);
       }
     }
+    if (statusRef.current === 'idle') {
+      setAliveCount(participants.length);
+    }
   }, [participants]);
 
+  const launchRound = (activeList: Participant[], nextRound: number) => {
+    roundHandledRef.current = false;
+    roundRef.current = nextRound;
+    setRoundNum(nextRound);
+    setAliveCount(activeList.length);
+    setAnnouncement(`ROUND ${nextRound} • Lowest multiplier is eliminated!`);
+    dropsRef.current = activeList.map((p, i) => {
+      const path: number[] = Array.from({ length: ROWS }, () => (Math.random() < 0.5 ? 0 : 1));
+      const bucketIdx = path.reduce((a, b) => a + b, 0);
+      return {
+        participant: p,
+        path,
+        progress: 0,
+        speed: 1.85 + Math.random() * 0.25,
+        delay: i * 0.38,
+        landed: false,
+        bucketIdx,
+        mult: MULTS[bucketIdx],
+        lastRow: -1,
+        jitterX: ((i % 3) - 1) * 7,
+      };
+    });
+  };
+
+  // Single persistent 60fps canvas loop (zero teardown jank!)
   useEffect(() => {
     let alive = true;
     let lastTime = performance.now();
@@ -97,10 +147,10 @@ export const PetPlinko: React.FC<MinigameProps> = ({
       ctx.clearRect(0, 0, w, h);
 
       const topPad = 36;
-      const botPad = 56;
+      const botPad = 58;
       const usableH = h - topPad - botPad;
       const rowGap = usableH / (ROWS + 0.5);
-      const colGap = Math.min(48, (w - 80) / (ROWS + 2));
+      const colGap = Math.min(50, (w - 80) / (ROWS + 2));
 
       const pegPos = (r: number, c: number) => {
         const count = r + 3;
@@ -111,7 +161,7 @@ export const PetPlinko: React.FC<MinigameProps> = ({
         };
       };
 
-      // Draw Pegs
+      // Pegs
       for (let r = 0; r < ROWS; r++) {
         const cols = r + 3;
         for (let c = 0; c < cols; c++) {
@@ -121,8 +171,8 @@ export const PetPlinko: React.FC<MinigameProps> = ({
           if (pulse > 0) {
             pegPulseRef.current[key] = Math.max(0, pulse - dt * 3.5);
             ctx.beginPath();
-            ctx.arc(x, y, 5 + pulse * 10, 0, Math.PI * 2);
-            ctx.strokeStyle = `rgba(56, 217, 255, ${pulse * 0.7})`;
+            ctx.arc(x, y, 5 + pulse * 11, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(56, 217, 255, ${pulse * 0.75})`;
             ctx.lineWidth = 2;
             ctx.stroke();
           }
@@ -133,7 +183,7 @@ export const PetPlinko: React.FC<MinigameProps> = ({
         }
       }
 
-      // Draw Buckets
+      // Buckets
       const bucketY = h - botPad + 10;
       const bucketW = colGap - 6;
       const totalBW = MULTS.length * colGap;
@@ -146,16 +196,16 @@ export const PetPlinko: React.FC<MinigameProps> = ({
 
         ctx.fillStyle = col;
         ctx.beginPath();
-        ctx.roundRect(bx, by, bucketW, 32, 7);
+        ctx.roundRect(bx, by, bucketW, 34, 8);
         ctx.fill();
 
         ctx.font = '800 11px Poppins, sans-serif';
         ctx.fillStyle = '#0b0d14';
         ctx.textAlign = 'center';
-        ctx.fillText(`${MULTS[i]}x`, bx + bucketW / 2, by + 20);
+        ctx.fillText(`${MULTS[i]}x`, bx + bucketW / 2, by + 21);
       }
 
-      // Update & Draw Drops
+      // Drops
       const drops = dropsRef.current;
       let allDone = drops.length > 0;
 
@@ -167,14 +217,14 @@ export const PetPlinko: React.FC<MinigameProps> = ({
         }
         if (!d.landed) {
           allDone = false;
-          d.progress += dt * d.speed * speedMult;
+          d.progress += dt * d.speed * speedRef.current;
           const rowInt = Math.floor(d.progress);
           if (rowInt > d.lastRow && rowInt < ROWS) {
             d.lastRow = rowInt;
             let rights = 0;
             for (let k = 0; k < rowInt; k++) rights += d.path[k];
             pegPulseRef.current[`${rowInt}-${rights + 1}`] = 1;
-            sound.playTick(rowInt * 30);
+            sound.playPeg();
           }
 
           if (d.progress >= ROWS) {
@@ -182,10 +232,17 @@ export const PetPlinko: React.FC<MinigameProps> = ({
             d.landed = true;
             bucketPulseRef.current[d.bucketIdx] = 1;
             sound.playBounce();
+            const landX = w / 2 - totalBW / 2 + (d.bucketIdx + 0.5) * colGap;
+            popupsRef.current.push({
+              x: landX,
+              y: bucketY - 24,
+              text: `${d.mult}x`,
+              color: d.mult >= 5 ? '#ffc531' : '#38d9ff',
+              life: 1,
+            });
           }
         }
 
-        // Compute interpolated (x, y)
         const rFloor = Math.min(ROWS - 1, Math.floor(d.progress));
         const frac = d.progress - rFloor;
         let rightsBefore = 0;
@@ -194,12 +251,10 @@ export const PetPlinko: React.FC<MinigameProps> = ({
         const startX = w / 2 + (rightsBefore - rFloor / 2) * colGap;
         const endX = w / 2 + (rightsBefore + (d.path[rFloor] || 0) - (rFloor + 1) / 2) * colGap;
         const px = d.landed
-          ? w / 2 - totalBW / 2 + (d.bucketIdx + 0.5) * colGap
+          ? w / 2 - totalBW / 2 + (d.bucketIdx + 0.5) * colGap + d.jitterX
           : startX + (endX - startX) * frac;
-        const bounceArc = d.landed ? 0 : -Math.sin(frac * Math.PI) * 10;
-        const py = d.landed
-          ? bucketY - 14
-          : topPad + (rFloor + frac) * rowGap + bounceArc;
+        const bounceArc = d.landed ? 0 : -Math.sin(frac * Math.PI) * 11;
+        const py = d.landed ? bucketY - 14 : topPad + (rFloor + frac) * rowGap + bounceArc;
 
         const img = imgCacheRef.current.get(d.participant.id);
         if (img && img.complete && img.naturalWidth > 0) {
@@ -214,10 +269,29 @@ export const PetPlinko: React.FC<MinigameProps> = ({
         ctx.font = '700 10px Inter, sans-serif';
         ctx.fillStyle = '#eef1ff';
         ctx.textAlign = 'center';
-        ctx.fillText(d.participant.displayName, px, py - 18);
+        ctx.fillText(d.participant.displayName.slice(0, 11), px, py - 18);
       }
 
-      if (allDone && drops.length > 0 && status === 'dropping' && !roundHandledRef.current) {
+      // Floating multiplier popups
+      popupsRef.current = popupsRef.current
+        .map((pop) => ({ ...pop, y: pop.y - 28 * dt, life: pop.life - dt * 1.1 }))
+        .filter((pop) => pop.life > 0);
+      for (const pop of popupsRef.current) {
+        ctx.globalAlpha = Math.max(0, pop.life);
+        ctx.font = '800 15px Poppins, sans-serif';
+        ctx.fillStyle = pop.color;
+        ctx.textAlign = 'center';
+        ctx.fillText(pop.text, pop.x, pop.y);
+      }
+      ctx.globalAlpha = 1;
+
+      // Round completion
+      if (
+        allDone &&
+        drops.length > 0 &&
+        statusRef.current === 'dropping' &&
+        !roundHandledRef.current
+      ) {
         roundHandledRef.current = true;
         const minMult = Math.min(...drops.map((d) => d.mult));
         const lowest = drops.filter((d) => d.mult === minMult);
@@ -227,29 +301,32 @@ export const PetPlinko: React.FC<MinigameProps> = ({
           .map((d) => d.participant);
 
         sound.playEliminate();
-        setAliveIds(survivors.map((s) => s.id));
+        setAliveCount(survivors.length);
 
         if (survivors.length <= 1) {
           const champ = survivors[0] || drops[0].participant;
-          setWinner(champ);
+          statusRef.current = 'finished';
           setStatus('finished');
-          setAnnouncement(`${victim.participant.displayName} (${victim.mult}x) eliminated — ${champ.displayName} wins!`);
-          onGameEnd?.({
+          setWinner(champ);
+          setAnnouncement(
+            `ELIMINATED: ${victim.participant.displayName} (${victim.mult}x) — ${champ.displayName} WINS!`
+          );
+          onGameEndRef.current?.({
             game: 'pet-plinko',
             winnerUsername: champ.displayName,
             winnerPetName: champ.pet.name,
             winnerVariant: champ.variant,
-            prize: settings.winnerPrize,
-            participantCount: participants.length,
-            details: `Won ${roundNum}-round Plinko Elimination!`,
+            prize: prizeRef.current,
+            participantCount: totalCountRef.current,
+            details: `Won ${roundRef.current}-round Plinko Elimination!`,
           });
         } else {
           setAnnouncement(
-            `ELIMINATED: ${victim.participant.displayName} (${victim.mult}x)! Next round starting...`
+            `ELIMINATED: ${victim.participant.displayName} (${victim.mult}x)! Round ${roundRef.current + 1} starting...`
           );
           roundTimerRef.current = window.setTimeout(() => {
-            launchRound(survivors, roundNum + 1);
-          }, 2600 / speedMult);
+            launchRound(survivors, roundRef.current + 1);
+          }, 2500 / speedRef.current);
         }
       }
 
@@ -260,36 +337,16 @@ export const PetPlinko: React.FC<MinigameProps> = ({
     return () => {
       alive = false;
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (roundTimerRef.current) window.clearTimeout(roundTimerRef.current);
     };
-  }, [participants, speedMult, status, settings.winnerPrize]);
-
-  const launchRound = (activeList: Participant[], nextRound: number) => {
-    roundHandledRef.current = false;
-    setRoundNum(nextRound);
-    setAliveIds(activeList.map((p) => p.id));
-    setAnnouncement(`ROUND ${nextRound} • Lowest multiplier is eliminated!`);
-    dropsRef.current = activeList.map((p, i) => {
-      const path: number[] = Array.from({ length: ROWS }, () => (Math.random() < 0.5 ? 0 : 1));
-      const bucketIdx = path.reduce((a, b) => a + b, 0);
-      return {
-        participant: p,
-        path,
-        progress: 0,
-        speed: 1.75 + Math.random() * 0.25,
-        delay: i * 0.45,
-        landed: false,
-        bucketIdx,
-        mult: MULTS[bucketIdx],
-        lastRow: -1,
-      };
-    });
-  };
+  }, []);
 
   const startDrop = () => {
     if (participants.length < 2) return;
     if (roundTimerRef.current) window.clearTimeout(roundTimerRef.current);
     sound.playStart();
     setWinner(null);
+    statusRef.current = 'dropping';
     setStatus('dropping');
     launchRound(participants, 1);
   };
@@ -297,12 +354,17 @@ export const PetPlinko: React.FC<MinigameProps> = ({
   const resetBoard = () => {
     if (roundTimerRef.current) window.clearTimeout(roundTimerRef.current);
     dropsRef.current = [];
+    popupsRef.current = [];
     roundHandledRef.current = false;
+    roundRef.current = 0;
+    statusRef.current = 'idle';
     setRoundNum(0);
-    setAliveIds(participants.map((p) => p.id));
+    setAliveCount(participants.length);
     setStatus('idle');
     setWinner(null);
-    setAnnouncement('');
+    setAnnouncement(
+      'All pets drop down the Plinko pyramid each round — lowest multiplier is eliminated until 1 remains!'
+    );
   };
 
   useEffect(() => {
@@ -321,7 +383,7 @@ export const PetPlinko: React.FC<MinigameProps> = ({
         </div>
 
         <div className="royale-counter">
-          ROUND {roundNum} • ALIVE: <strong>{aliveIds.length || participants.length}</strong>/{participants.length}
+          ROUND <strong>{roundNum}</strong> • ALIVE: <strong>{aliveCount}</strong>/{participants.length}
         </div>
 
         {!isStage && (
@@ -358,7 +420,7 @@ export const PetPlinko: React.FC<MinigameProps> = ({
         <WinnerBanner
           winner={winner}
           prize={settings.winnerPrize}
-          subtitle="Top Plinko Multiplier!"
+          subtitle={`Survived ${roundNum} Plinko Rounds!`}
           onPlayAgain={resetBoard}
           isStage={isStage}
         />

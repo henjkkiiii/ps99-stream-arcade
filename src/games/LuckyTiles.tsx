@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Grid, Play, RotateCcw } from 'lucide-react';
+import { Bomb, Gem, Grid, Play, RotateCcw } from 'lucide-react';
 import { MinigameProps } from './gameTypes';
 import { Participant } from '../types';
 import { PetSprite } from '../components/PetSprite';
@@ -251,6 +251,12 @@ export const LuckyTiles: React.FC<MinigameProps> = ({
                 key={idx}
                 className={`mine-tile tile-${tileState}`}
               >
+                {occupants.length === 0 && tileState === 'safe' && (
+                  <Gem size={18} className="mine-tile-bg-icon safe-icon" />
+                )}
+                {tileState === 'warning' && (
+                  <Bomb size={18} className="mine-tile-bg-icon warn-icon" />
+                )}
                 <div className="tile-occupants">
                   {occupants.map((o) => (
                     <div key={o.participant.id} className="tile-pet-wrap">

@@ -13,6 +13,21 @@ interface CrashRider {
   busted: boolean;
 }
 
+interface CrashPopup {
+  x: number;
+  y: number;
+  text: string;
+  life: number;
+}
+
+interface ExhaustSpark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+}
+
 export const PetCrash: React.FC<MinigameProps> = ({
   participants,
   settings,
@@ -35,10 +50,20 @@ export const PetCrash: React.FC<MinigameProps> = ({
   const roundTimerRef = useRef<number | null>(null);
   const lastCmdRef = useRef<number>(0);
 
-  const speedMult = settings.gameSpeed === 'turbo' ? 1.8 : settings.gameSpeed === 'fast' ? 1.35 : 1;
+  const roundRef = useRef(0);
+  const speedRef = useRef(1);
+  const prizeRef = useRef(settings.winnerPrize);
+  const totalCountRef = useRef(participants.length);
+  const onGameEndRef = useRef(onGameEnd);
+
+  speedRef.current =
+    settings.gameSpeed === 'turbo' ? 1.8 : settings.gameSpeed === 'fast' ? 1.35 : 1;
+  prizeRef.current = settings.winnerPrize;
+  totalCountRef.current = participants.length;
+  onGameEndRef.current = onGameEnd;
 
   const rocketPet = useMemo(() => {
-    const huges = pets.filter((p) => p.huge || p.titanic);
+    const huges = pets.filter((p) => (p.huge || p.titanic) && p.thumbnailId);
     return huges[0] || pets[0] || null;
   }, [pets]);
 
@@ -59,6 +84,8 @@ export const PetCrash: React.FC<MinigameProps> = ({
     crashAt: number;
     mult: number;
     riders: CrashRider[];
+    popups: CrashPopup[];
+    sparks: ExhaustSpark[];
     boomProgress: number;
   }>({
     phase: 'idle',
@@ -66,6 +93,8 @@ export const PetCrash: React.FC<MinigameProps> = ({
     crashAt: 3.5,
     mult: 1.0,
     riders: [],
+    popups: [],
+    sparks: [],
     boomProgress: 0,
   });
 
@@ -83,18 +112,55 @@ export const PetCrash: React.FC<MinigameProps> = ({
         crashAt: 3.5,
         mult: 1.0,
         riders: initial,
+        popups: [],
+        sparks: [],
         boomProgress: 0,
       };
       setRiders(initial);
-      setAnnouncement('');
     }
   }, [participants, status]);
 
+  const launchFlightRound = (activeList: Participant[], nextRound: number) => {
+    roundRef.current = nextRound;
+    setRoundNum(nextRound);
+    setAnnouncement(`FLIGHT #${nextRound} • Cash out before crash! 1 rider eliminated per flight.`);
+
+    const crashAt = Number((2.2 + Math.random() * 5.6).toFixed(2));
+    const nextRiders: CrashRider[] = activeList.map((p) => ({
+      participant: p,
+      target: Number((1.18 + Math.random() * (crashAt * 1.18 - 1.18)).toFixed(2)),
+      cashedAt: null,
+      busted: false,
+    }));
+
+    if (!nextRiders.some((r) => r.target < crashAt)) {
+      const lucky = nextRiders[Math.floor(Math.random() * nextRiders.length)];
+      lucky.target = Number((1.18 + Math.random() * (crashAt - 1.3)).toFixed(2));
+    }
+
+    simRef.current = {
+      phase: 'flying',
+      startTime: performance.now(),
+      crashAt,
+      mult: 1.0,
+      riders: nextRiders,
+      popups: [],
+      sparks: [],
+      boomProgress: 0,
+    };
+    setRiders(nextRiders);
+  };
+
+  // Single persistent 60fps canvas loop
   useEffect(() => {
     let alive = true;
+    let lastTime = performance.now();
+
     const render = (now: number) => {
       if (!alive) return;
       rafRef.current = requestAnimationFrame(render);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
 
       const st = simRef.current;
       const canvas = canvasRef.current;
@@ -109,16 +175,40 @@ export const PetCrash: React.FC<MinigameProps> = ({
         canvas.height = Math.floor(h * dpr);
       }
 
+      const padL = 36;
+      const padB = 34;
+      const elapsedSec = st.phase === 'idle' ? 0 : ((now - st.startTime) / 1000) * speedRef.current;
+      const progX = Math.min(0.88, elapsedSec / 14);
+      const maxM = Math.max(2.5, st.mult * 1.15);
+      const endX = padL + progX * (w - padL - 44);
+      const endY = h - padB - Math.min(0.86, (st.mult - 1) / (maxM - 1)) * (h - padB - 48);
+
       if (st.phase === 'flying') {
-        const elapsed = ((now - st.startTime) / 1000) * speedMult;
-        st.mult = Math.max(1.0, Math.pow(Math.E, 0.13 * elapsed));
+        st.mult = Math.max(1.0, Math.pow(Math.E, 0.14 * elapsedSec));
+
+        // Exhaust sparks behind rocket
+        if (Math.random() < 0.65) {
+          st.sparks.push({
+            x: endX - 10,
+            y: endY + 8,
+            vx: -40 - Math.random() * 45,
+            vy: 20 + Math.random() * 40,
+            life: 1,
+          });
+        }
 
         let changed = false;
         for (const r of st.riders) {
           if (!r.cashedAt && !r.busted && st.mult >= r.target) {
             r.cashedAt = r.target;
             changed = true;
-            sound.playTick(200);
+            sound.playBounce();
+            st.popups.push({
+              x: endX,
+              y: endY - 24,
+              text: `${r.participant.displayName} @ ${r.target.toFixed(2)}x`,
+              life: 1,
+            });
           }
         }
         if (changed) setRiders([...st.riders]);
@@ -127,22 +217,18 @@ export const PetCrash: React.FC<MinigameProps> = ({
           st.mult = st.crashAt;
           st.phase = 'crashed';
           st.boomProgress = 0.01;
-          sound.playEliminate();
+          sound.playScare();
 
           for (const r of st.riders) {
             if (!r.cashedAt) r.busted = true;
           }
           setRiders([...st.riders]);
 
-          // Eliminate 1 rider: prefer busted riders, otherwise lowest cashout
           const bustedList = st.riders.filter((r) => r.busted);
-          let victim: CrashRider;
-          if (bustedList.length > 0) {
-            victim = bustedList[Math.floor(Math.random() * bustedList.length)];
-          } else {
-            const sortedLow = [...st.riders].sort((a, b) => (a.cashedAt || 0) - (b.cashedAt || 0));
-            victim = sortedLow[0];
-          }
+          const victim =
+            bustedList.length > 0
+              ? bustedList[Math.floor(Math.random() * bustedList.length)]
+              : [...st.riders].sort((a, b) => (a.cashedAt || 0) - (b.cashedAt || 0))[0];
 
           const survivors = st.riders
             .filter((r) => r.participant.id !== victim.participant.id)
@@ -153,29 +239,36 @@ export const PetCrash: React.FC<MinigameProps> = ({
             const champ = survivors[0] || st.riders[0].participant;
             setWinner(champ);
             setAnnouncement(
-              `CRASHED AT ${st.crashAt.toFixed(2)}x! ${victim.participant.displayName} eliminated — ${champ.displayName} wins!`
+              `CRASHED AT ${st.crashAt.toFixed(2)}x! ${victim.participant.displayName} eliminated — ${champ.displayName} WINS!`
             );
-            onGameEnd?.({
+            onGameEndRef.current?.({
               game: 'pet-crash',
               winnerUsername: champ.displayName,
               winnerPetName: champ.pet.name,
               winnerVariant: champ.variant,
-              prize: settings.winnerPrize,
-              participantCount: participants.length,
-              details: `Last survivor of ${roundNum || 1}-round Pet Crash!`,
+              prize: prizeRef.current,
+              participantCount: totalCountRef.current,
+              details: `Last survivor of ${roundRef.current}-round Pet Crash!`,
             });
           } else {
             setAnnouncement(
-              `CRASHED AT ${st.crashAt.toFixed(2)}x! Eliminated: ${victim.participant.displayName}. Next flight launching...`
+              `CRASHED AT ${st.crashAt.toFixed(2)}x! Eliminated: ${victim.participant.displayName}. Flight #${roundRef.current + 1} launching...`
             );
             roundTimerRef.current = window.setTimeout(() => {
-              launchFlightRound(survivors, (roundNum || 1) + 1);
-            }, 2800 / speedMult);
+              launchFlightRound(survivors, roundRef.current + 1);
+            }, 2600 / speedRef.current);
           }
         }
       } else if (st.phase === 'crashed' && st.boomProgress > 0 && st.boomProgress < 1) {
-        st.boomProgress = Math.min(1, st.boomProgress + 0.03);
+        st.boomProgress = Math.min(1, st.boomProgress + dt * 2.2);
       }
+
+      st.popups = st.popups
+        .map((p) => ({ ...p, y: p.y - 30 * dt, life: p.life - dt * 0.9 }))
+        .filter((p) => p.life > 0);
+      st.sparks = st.sparks
+        .map((s) => ({ ...s, x: s.x + s.vx * dt, y: s.y + s.vy * dt, life: s.life - dt * 2.5 }))
+        .filter((s) => s.life > 0);
 
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
@@ -183,7 +276,7 @@ export const PetCrash: React.FC<MinigameProps> = ({
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, w, h);
 
-      // Grid lines
+      // Subtle grid
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
       ctx.lineWidth = 1;
       for (let i = 1; i < 5; i++) {
@@ -194,42 +287,41 @@ export const PetCrash: React.FC<MinigameProps> = ({
         ctx.stroke();
       }
 
-      // Curve
-      const padL = 36;
-      const padB = 34;
-      const maxM = Math.max(2.5, st.mult * 1.15);
-      const progX = Math.min(1, (st.mult - 1) / Math.max(1.5, maxM - 1));
-      const endX = padL + progX * (w - padL - 48);
-      const endY = h - padB - Math.min(1, (st.mult - 1) / (maxM - 1)) * (h - padB - 48);
-
       const lineColor = st.phase === 'crashed' ? '#ff4757' : '#38d9ff';
 
       if (st.phase !== 'idle') {
-        // Fill under curve
         const grad = ctx.createLinearGradient(0, endY, 0, h - padB);
         grad.addColorStop(
           0,
-          st.phase === 'crashed' ? 'rgba(255, 71, 87, 0.25)' : 'rgba(56, 217, 255, 0.25)'
+          st.phase === 'crashed' ? 'rgba(255, 71, 87, 0.28)' : 'rgba(56, 217, 255, 0.25)'
         );
         grad.addColorStop(1, 'rgba(11, 13, 20, 0)');
 
         ctx.beginPath();
         ctx.moveTo(padL, h - padB);
-        ctx.quadraticCurveTo((padL + endX) * 0.55, h - padB, endX, endY);
+        ctx.quadraticCurveTo((padL + endX) * 0.58, h - padB, endX, endY);
         ctx.lineTo(endX, h - padB);
         ctx.closePath();
         ctx.fillStyle = grad;
         ctx.fill();
 
-        // Stroke curve
         ctx.beginPath();
         ctx.moveTo(padL, h - padB);
-        ctx.quadraticCurveTo((padL + endX) * 0.55, h - padB, endX, endY);
+        ctx.quadraticCurveTo((padL + endX) * 0.58, h - padB, endX, endY);
         ctx.strokeStyle = lineColor;
         ctx.lineWidth = 4;
         ctx.stroke();
 
-        // Rocket Pet at tip
+        // Exhaust sparks
+        for (const s of st.sparks) {
+          ctx.globalAlpha = Math.max(0, s.life);
+          ctx.fillStyle = '#ffc531';
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
         if (st.phase === 'flying') {
           if (riderImgRef.current) {
             ctx.drawImage(riderImgRef.current, endX - 24, endY - 24, 48, 48);
@@ -241,15 +333,25 @@ export const PetCrash: React.FC<MinigameProps> = ({
           }
         } else if (st.boomProgress < 1) {
           ctx.beginPath();
-          ctx.arc(endX, endY, 10 + st.boomProgress * 70, 0, Math.PI * 2);
+          ctx.arc(endX, endY, 12 + st.boomProgress * 85, 0, Math.PI * 2);
           ctx.strokeStyle = `rgba(255, 71, 87, ${1 - st.boomProgress})`;
           ctx.lineWidth = 4;
           ctx.stroke();
         }
       }
 
-      // Giant center multiplier readout
-      ctx.font = '800 56px Poppins, sans-serif';
+      // Cashout popups
+      for (const pop of st.popups) {
+        ctx.globalAlpha = Math.max(0, pop.life);
+        ctx.font = '800 12px Poppins, sans-serif';
+        ctx.fillStyle = '#22d37a';
+        ctx.textAlign = 'center';
+        ctx.fillText(pop.text, pop.x, pop.y);
+      }
+      ctx.globalAlpha = 1;
+
+      // Center multiplier
+      ctx.font = '800 58px Poppins, sans-serif';
       ctx.fillStyle = st.phase === 'crashed' ? '#ff4757' : '#ffffff';
       ctx.textAlign = 'center';
       ctx.fillText(`${st.mult.toFixed(2)}x`, w / 2, h / 2 - 4);
@@ -273,36 +375,9 @@ export const PetCrash: React.FC<MinigameProps> = ({
     return () => {
       alive = false;
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (roundTimerRef.current) window.clearTimeout(roundTimerRef.current);
     };
-  }, [participants, speedMult, settings.winnerPrize]);
-
-  const launchFlightRound = (activeList: Participant[], nextRound: number) => {
-    setRoundNum(nextRound);
-    setAnnouncement(`FLIGHT #${nextRound} • Cash out before crash! 1 rider eliminated per flight.`);
-
-    const crashAt = Number((2.2 + Math.random() * 5.8).toFixed(2));
-    const nextRiders: CrashRider[] = activeList.map((p) => ({
-      participant: p,
-      target: Number((1.18 + Math.random() * (crashAt * 1.18 - 1.18)).toFixed(2)),
-      cashedAt: null,
-      busted: false,
-    }));
-
-    if (!nextRiders.some((r) => r.target < crashAt)) {
-      const lucky = nextRiders[Math.floor(Math.random() * nextRiders.length)];
-      lucky.target = Number((1.18 + Math.random() * (crashAt - 1.3)).toFixed(2));
-    }
-
-    simRef.current = {
-      phase: 'flying',
-      startTime: performance.now(),
-      crashAt,
-      mult: 1.0,
-      riders: nextRiders,
-      boomProgress: 0,
-    };
-    setRiders(nextRiders);
-  };
+  }, []);
 
   const startFlight = () => {
     if (participants.length < 2) return;
@@ -315,10 +390,13 @@ export const PetCrash: React.FC<MinigameProps> = ({
 
   const resetFlight = () => {
     if (roundTimerRef.current) window.clearTimeout(roundTimerRef.current);
+    roundRef.current = 0;
     setStatus('idle');
     setRoundNum(0);
     setWinner(null);
-    setAnnouncement('');
+    setAnnouncement(
+      'Pets ride the multiplier rocket & cash out before it crashes — 1 busted/lowest rider is eliminated each flight!'
+    );
     simRef.current.phase = 'idle';
     simRef.current.mult = 1.0;
   };
@@ -339,7 +417,7 @@ export const PetCrash: React.FC<MinigameProps> = ({
         </div>
 
         <div className="royale-counter">
-          FLIGHT #{roundNum} • ALIVE: <strong>{riders.length}</strong>/{participants.length}
+          FLIGHT #<strong>{roundNum}</strong> • ALIVE: <strong>{riders.length}</strong>/{participants.length}
         </div>
 
         {!isStage && (
@@ -397,7 +475,7 @@ export const PetCrash: React.FC<MinigameProps> = ({
         <WinnerBanner
           winner={winner}
           prize={settings.winnerPrize}
-          subtitle="Highest Cashout Multiplier Before Crash!"
+          subtitle={`Last Survivor of ${roundNum} Crash Flights!`}
           onPlayAgain={resetFlight}
           isStage={isStage}
         />

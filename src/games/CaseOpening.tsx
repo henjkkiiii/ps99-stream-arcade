@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Gem, PackageOpen, Play, RotateCcw } from 'lucide-react';
 import { MinigameProps } from './gameTypes';
 import { Participant, PetRecord, PetVariant } from '../types';
@@ -20,7 +20,6 @@ interface CaseLane {
   drop: CaseDrop | null;
   bestDrop: CaseDrop | null;
   totalGems: number;
-  offsetPx: number;
   settled: boolean;
 }
 
@@ -30,7 +29,9 @@ const CRATES = [
   { id: 'titanic', label: 'Titanic Vault', hugeChance: 0.50, titanicChance: 0.12 },
 ] as const;
 
-const TILE_STEP = 112;
+const TILE_W = 104;
+const TILE_GAP = 8;
+const TILE_STEP = TILE_W + TILE_GAP;
 const TOTAL_TILES = 54;
 const WIN_IDX = 42;
 
@@ -56,7 +57,7 @@ function easeSuspense(t: number): number {
     return 0.08 * u * u;
   }
   const u = (t - 0.06) / 0.94;
-  return 0.08 + 0.92 * (1 - Math.pow(1 - u, 4.3));
+  return 0.08 + 0.92 * (1 - Math.pow(1 - u, 4.4));
 }
 
 export const CaseOpening: React.FC<MinigameProps> = ({
@@ -81,13 +82,13 @@ export const CaseOpening: React.FC<MinigameProps> = ({
   const rafRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
   const lastCmdRef = useRef<number>(0);
-  const vpRef = useRef<HTMLDivElement | null>(null);
+  const vpRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const trackRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-  const speedMult = settings.gameSpeed === 'turbo' ? 0.45 : settings.gameSpeed === 'fast' ? 0.7 : 1;
+  const speedMult = settings.gameSpeed === 'turbo' ? 0.45 : settings.gameSpeed === 'fast' ? 0.72 : 1;
   const activeCrate = CRATES.find((c) => c.id === crateId) || CRATES[1];
 
-  // Curated 24-pet pool per crate so images cache & load 100% reliably (no rate-limit initials!)
-  const cratePool = React.useMemo(() => {
+  const cratePool = useMemo(() => {
     const normals = pets.filter((p) => !p.huge && !p.titanic && p.thumbnailId).slice(0, 14);
     const huges = pets.filter((p) => p.huge && p.thumbnailId).slice(0, 8);
     const titanics = pets.filter((p) => p.titanic && p.thumbnailId).slice(0, 4);
@@ -149,7 +150,7 @@ export const CaseOpening: React.FC<MinigameProps> = ({
 
   const buildStrip = (winDrop: CaseDrop): CaseDrop[] => {
     const rares = [...cratePool.huges, ...cratePool.titanics];
-    const addNearMiss = winDrop.tier === 'normal' && rares.length > 0 && Math.random() < 0.68;
+    const addNearMiss = winDrop.tier === 'normal' && rares.length > 0 && Math.random() < 0.7;
     const nearIdx = Math.random() < 0.5 ? WIN_IDX - 1 : WIN_IDX + 1;
 
     return Array.from({ length: TOTAL_TILES }, (_, i) => {
@@ -170,11 +171,10 @@ export const CaseOpening: React.FC<MinigameProps> = ({
   const initLanes = (list: Participant[]): CaseLane[] =>
     list.map((p) => ({
       participant: p,
-      strip: Array.from({ length: 22 }, () => rollWeightedDrop()),
+      strip: Array.from({ length: 20 }, () => rollWeightedDrop()),
       drop: null,
       bestDrop: null,
       totalGems: 0,
-      offsetPx: 0,
       settled: false,
     }));
 
@@ -182,7 +182,9 @@ export const CaseOpening: React.FC<MinigameProps> = ({
     if (status === 'idle') {
       setLanes(initLanes(participants));
       setCurrentRound(0);
-      setAnnouncement('');
+      Object.values(trackRefs.current).forEach((el) => {
+        if (el) el.style.transform = 'translate3d(0px, 0, 0)';
+      });
     }
   }, [participants, pets, crateId, status]);
 
@@ -218,89 +220,124 @@ export const CaseOpening: React.FC<MinigameProps> = ({
           drop,
           bestDrop: bestDrops.get(p.id) || null,
           totalGems: totals.get(p.id) || 0,
-          offsetPx: 0,
           settled: false,
         };
       });
 
       setLanes(prepared);
 
-      const durationMs = 6000 * speedMult;
-      const startTime = performance.now();
-      const vpWidth = vpRef.current?.clientWidth || 720;
-      const centerOffset = vpWidth / 2 - 52;
-      const targetOffset = Math.max(0, WIN_IDX * TILE_STEP - centerOffset);
-      let lastTickStep = -1;
-
-      const frame = (now: number) => {
-        const t = Math.min(1, (now - startTime) / durationMs);
-        const prog = easeSuspense(t);
-        const currentOffset = targetOffset * prog;
-
-        const tickStep = Math.floor(currentOffset / TILE_STEP);
-        if (tickStep !== lastTickStep) {
-          lastTickStep = tickStep;
-          sound.playTick(t < 0.7 ? 95 : 0);
-        }
-
-        if (t < 1) {
-          setLanes((prev) => prev.map((l) => ({ ...l, offsetPx: currentOffset })));
-          rafRef.current = requestAnimationFrame(frame);
-          return;
-        }
-
-        // Round landed! Accumulate totals
-        sound.playHatch();
+      // Reset tracks to 0 on next frame and animate smoothly via DOM refs (0 React re-renders!)
+      rafRef.current = requestAnimationFrame(() => {
+        const targets = new Map<string, number>();
         for (const p of participants) {
-          const d = roundDrops.get(p.id);
-          if (!d) continue;
-          totals.set(p.id, (totals.get(p.id) || 0) + d.gemValue);
-          const prevBest = bestDrops.get(p.id);
-          if (!prevBest || d.gemValue > prevBest.gemValue) {
-            bestDrops.set(p.id, d);
+          const vpW = vpRefs.current[p.id]?.clientWidth || 420;
+          const centerOffset = vpW / 2 - TILE_W / 2;
+          const jitter = (Math.random() - 0.5) * 44;
+          targets.set(p.id, Math.max(0, WIN_IDX * TILE_STEP - centerOffset + jitter));
+          const track = trackRefs.current[p.id];
+          if (track) track.style.transform = 'translate3d(0px, 0, 0)';
+        }
+
+        const durationMs = 5600 * speedMult;
+        const startTime = performance.now();
+        let lastTickStep = -1;
+
+        const frame = (now: number) => {
+          const t = Math.min(1, (now - startTime) / durationMs);
+          const prog = easeSuspense(t);
+
+          let sampleOffset = 0;
+          for (const p of participants) {
+            const target = targets.get(p.id) || 0;
+            const cur = target * prog;
+            sampleOffset = cur;
+            const track = trackRefs.current[p.id];
+            if (track) {
+              track.style.transform = `translate3d(-${cur.toFixed(1)}px, 0, 0)`;
+            }
           }
-        }
 
-        setLanes((prev) =>
-          prev.map((l) => ({
-            ...l,
-            offsetPx: targetOffset,
-            settled: true,
-            totalGems: totals.get(l.participant.id) || 0,
-            bestDrop: bestDrops.get(l.participant.id) || l.drop,
-          }))
-        );
+          const tickStep = Math.floor(sampleOffset / TILE_STEP);
+          if (tickStep !== lastTickStep) {
+            lastTickStep = tickStep;
+            sound.playTick(t < 0.7 ? 95 : 0);
+          }
 
-        if (roundIdx < totalRounds) {
-          timerRef.current = window.setTimeout(() => runRound(roundIdx + 1), 2400 * speedMult);
-        } else {
-          // Battle complete! Highest total gem value wins
-          const ranked = [...participants].sort(
-            (a, b) => (totals.get(b.id) || 0) - (totals.get(a.id) || 0)
+          if (t < 1) {
+            rafRef.current = requestAnimationFrame(frame);
+            return;
+          }
+
+          // Snap cleanly to exact center of winning tile
+          let bigPullText = '';
+          for (const p of participants) {
+            const vpW = vpRefs.current[p.id]?.clientWidth || 420;
+            const exact = Math.max(0, WIN_IDX * TILE_STEP - (vpW / 2 - TILE_W / 2));
+            const track = trackRefs.current[p.id];
+            if (track) {
+              track.style.transition = 'transform 0.22s ease-out';
+              track.style.transform = `translate3d(-${exact.toFixed(1)}px, 0, 0)`;
+              window.setTimeout(() => {
+                if (track) track.style.transition = 'none';
+              }, 240);
+            }
+
+            const d = roundDrops.get(p.id);
+            if (!d) continue;
+            totals.set(p.id, (totals.get(p.id) || 0) + d.gemValue);
+            const prevBest = bestDrops.get(p.id);
+            if (!prevBest || d.gemValue > prevBest.gemValue) {
+              bestDrops.set(p.id, d);
+            }
+            if (d.tier === 'titanic') {
+              bigPullText = `TITANIC PULL! ${p.displayName} unboxed ${d.pet.name} (${formatGems(d.gemValue)})!`;
+            } else if (d.tier === 'huge' && !bigPullText) {
+              bigPullText = `HUGE PULL! ${p.displayName} unboxed ${d.pet.name} (${formatGems(d.gemValue)})!`;
+            }
+          }
+
+          sound.playHatch();
+          if (bigPullText) setAnnouncement(bigPullText);
+
+          setLanes((prev) =>
+            prev.map((l) => ({
+              ...l,
+              settled: true,
+              totalGems: totals.get(l.participant.id) || 0,
+              bestDrop: bestDrops.get(l.participant.id) || l.drop,
+            }))
           );
-          const champ = ranked[0];
-          const champTotal = totals.get(champ.id) || 0;
-          const best = bestDrops.get(champ.id);
-          const winP: Participant = {
-            ...champ,
-            pet: best?.pet || champ.pet,
-            variant: best?.variant || champ.variant,
-          };
-          setWinner(winP);
-          setStatus('finished');
-          onGameEnd?.({
-            game: 'cases',
-            winnerUsername: winP.displayName,
-            winnerPetName: winP.pet.name,
-            winnerVariant: winP.variant,
-            prize: settings.winnerPrize,
-            participantCount: participants.length,
-            details: `Won ${totalRounds}-round ${activeCrate.label} Case Battle (${formatGems(champTotal)} RAP)!`,
-          });
-        }
-      };
 
-      rafRef.current = requestAnimationFrame(frame);
+          if (roundIdx < totalRounds) {
+            timerRef.current = window.setTimeout(() => runRound(roundIdx + 1), 2300 * speedMult);
+          } else {
+            const ranked = [...participants].sort(
+              (a, b) => (totals.get(b.id) || 0) - (totals.get(a.id) || 0)
+            );
+            const champ = ranked[0];
+            const champTotal = totals.get(champ.id) || 0;
+            const best = bestDrops.get(champ.id);
+            const winP: Participant = {
+              ...champ,
+              pet: best?.pet || champ.pet,
+              variant: best?.variant || champ.variant,
+            };
+            setWinner(winP);
+            setStatus('finished');
+            onGameEnd?.({
+              game: 'cases',
+              winnerUsername: winP.displayName,
+              winnerPetName: winP.pet.name,
+              winnerVariant: winP.variant,
+              prize: settings.winnerPrize,
+              participantCount: participants.length,
+              details: `Won ${totalRounds}-round ${activeCrate.label} Case Battle (${formatGems(champTotal)} RAP)!`,
+            });
+          }
+        };
+
+        rafRef.current = requestAnimationFrame(frame);
+      });
     };
 
     runRound(1);
@@ -311,7 +348,9 @@ export const CaseOpening: React.FC<MinigameProps> = ({
     setStatus('idle');
     setWinner(null);
     setCurrentRound(0);
-    setAnnouncement('');
+    setAnnouncement(
+      'Open PS99 cases across multiple rounds — highest total Gem Value wins the streamer prize!'
+    );
     setLanes(initLanes(participants));
   };
 
@@ -332,6 +371,10 @@ export const CaseOpening: React.FC<MinigameProps> = ({
         <div className="stage-title-badge">
           <PackageOpen size={18} />
           <span>CASE BATTLES</span>
+        </div>
+
+        <div className="royale-counter">
+          ROUND <strong>{currentRound}</strong>/{totalRounds}
         </div>
 
         {!isStage && (
@@ -386,7 +429,7 @@ export const CaseOpening: React.FC<MinigameProps> = ({
         </div>
       ) : (
         <div className="cases-battle-list">
-          {lanes.map((lane, laneIdx) => {
+          {lanes.map((lane) => {
             const isLeader = maxTotal > 0 && lane.totalGems === maxTotal;
             return (
               <div
@@ -398,19 +441,31 @@ export const CaseOpening: React.FC<MinigameProps> = ({
                 <div className="case-lane-header">
                   <span className="pet-username-tag">{lane.participant.displayName}</span>
                   <div className="lane-meta-right">
+                    {lane.settled && lane.drop && (
+                      <span className="round-pull-pill">
+                        +{formatGems(lane.drop.gemValue)}
+                      </span>
+                    )}
                     {isLeader && <span className="leader-crown-badge">#1 LEADER</span>}
                     <span className="gem-value-badge">
                       <Gem size={13} />
-                      {formatGems(lane.totalGems)} Total
+                      {formatGems(lane.totalGems)}
                     </span>
                   </div>
                 </div>
 
-                <div className="case-reel-viewport" ref={laneIdx === 0 ? vpRef : undefined}>
+                <div
+                  className="case-reel-viewport"
+                  ref={(el) => {
+                    vpRefs.current[lane.participant.id] = el;
+                  }}
+                >
                   <div className="case-center-pin" />
                   <div
                     className="case-reel-track"
-                    style={{ transform: `translate3d(-${lane.offsetPx}px, 0, 0)` }}
+                    ref={(el) => {
+                      trackRefs.current[lane.participant.id] = el;
+                    }}
                   >
                     {lane.strip.map((item, idx) => (
                       <div
@@ -436,7 +491,7 @@ export const CaseOpening: React.FC<MinigameProps> = ({
         <WinnerBanner
           winner={winner}
           prize={settings.winnerPrize}
-          subtitle={`Highest Total Gem Value across ${totalRounds} Round${totalRounds > 1 ? 's' : ''}!`}
+          subtitle={`Highest Total Gem Value across ${totalRounds} Rounds!`}
           onPlayAgain={resetCases}
           isStage={isStage}
         />

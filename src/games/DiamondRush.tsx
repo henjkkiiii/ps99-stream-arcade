@@ -61,6 +61,7 @@ export const DiamondRush: React.FC<MinigameProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const rafRef = useRef<number | null>(null);
+  const lastSecRef = useRef<number>(-1);
   const lastCmdRef = useRef<number>(0);
 
   const speedMult = settings.gameSpeed === 'turbo' ? 0.45 : settings.gameSpeed === 'fast' ? 0.7 : 1;
@@ -165,7 +166,11 @@ export const DiamondRush: React.FC<MinigameProps> = ({
 
       // Simulation update when playing
       if (st.playing) {
-        setTimeLeft(Math.max(0, Math.ceil((st.roundEndAt - now) / 1000)));
+        const nextSec = Math.max(0, Math.ceil((st.roundEndAt - now) / 1000));
+        if (nextSec !== lastSecRef.current) {
+          lastSecRef.current = nextSec;
+          setTimeLeft(nextSec);
+        }
 
         for (const pet of st.pets) {
           if (!pet.alive) continue;
