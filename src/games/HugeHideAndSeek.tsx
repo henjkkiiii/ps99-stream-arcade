@@ -35,7 +35,7 @@ export const HugeHideAndSeek: React.FC<MinigameProps> = ({
   const [roundNum, setRoundNum] = useState(0);
   const [aliveCount, setAliveCount] = useState(participants.length);
   const [announcement, setAnnouncement] = useState(
-    'Lights go out! Pets hide in the dark — if a pet makes noise, the Huge Seeker hunts them down!'
+    'Lights go out! Pets hide in the pitch dark — nobody knows where the Huge Seeker will strike next...'
   );
   const [winner, setWinner] = useState<Participant | null>(null);
 
@@ -137,7 +137,7 @@ export const HugeHideAndSeek: React.FC<MinigameProps> = ({
       setAliveCount(participants.length);
       setRoundNum(0);
       setAnnouncement(
-        'Lights go out! Pets hide in the dark — if a pet makes noise, the Huge Seeker hunts them down!'
+        'Lights go out! Pets hide in the pitch dark — nobody knows where the Huge Seeker will strike next...'
       );
     }
   }, [participants, status]);
@@ -267,38 +267,21 @@ export const HugeHideAndSeek: React.FC<MinigameProps> = ({
       const skX = st.seekerX * w;
       const skY = st.seekerY * h;
 
-      // LIGHTS OUT DARKNESS OVERLAY WITH FLASHLIGHT CUTOUT!
+      // LIGHTS OUT PITCH-BLACK DARKNESS OVERLAY WITH FLICKERING FLASHLIGHT CUTOUT!
       if (st.phase === 'dark_seeking' || st.phase === 'jumpscare') {
-        const flicker = Math.sin(now * 0.04) > 0.92 ? 0.78 : 0.92;
-        const beamX = skX + Math.cos(st.seekerAngle) * 95;
-        const beamY = skY + Math.sin(st.seekerAngle) * 95;
-        const lightGrad = ctx.createRadialGradient(beamX, beamY, 18, beamX, beamY, 175);
-        lightGrad.addColorStop(0, 'rgba(3, 4, 8, 0.05)');
-        lightGrad.addColorStop(0.55, 'rgba(3, 4, 8, 0.65)');
-        lightGrad.addColorStop(1, `rgba(3, 4, 8, ${flicker})`);
+        const flicker = Math.sin(now * 0.065) > 0.88 ? 0.84 : 0.96;
+        const beamX = skX + Math.cos(st.seekerAngle) * 90;
+        const beamY = skY + Math.sin(st.seekerAngle) * 90;
+        const lightGrad = ctx.createRadialGradient(beamX, beamY, 14, beamX, beamY, 155);
+        lightGrad.addColorStop(0, 'rgba(2, 3, 6, 0.04)');
+        lightGrad.addColorStop(0.5, 'rgba(2, 3, 6, 0.72)');
+        lightGrad.addColorStop(1, `rgba(2, 3, 6, ${flicker})`);
         ctx.fillStyle = lightGrad;
         ctx.fillRect(0, 0, w, h);
       }
 
-      // Noise Ripple Ring (shows WHY the Seeker heard a hiding spot!)
-      if (st.noiseSpot !== null && st.phase === 'dark_seeking') {
-        const sp = SPOTS[st.noiseSpot];
-        const age = ((now - st.noiseStart) % 1000) / 1000;
-        ctx.save();
-        ctx.strokeStyle = `rgba(255, 197, 49, ${1 - age})`;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(sp.x * w, sp.y * h, 18 + age * 65, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.font = '800 11px Poppins, sans-serif';
-        ctx.fillStyle = '#ffc531';
-        ctx.textAlign = 'center';
-        ctx.fillText('NOISE HEARD!', sp.x * w, sp.y * h + 56);
-        ctx.restore();
-      }
-
       // Draw Huge Seeker + Glowing Red Horror Eyes
-      const seekerSize = st.phase === 'jumpscare' ? 92 : 64;
+      const seekerSize = st.phase === 'jumpscare' ? 128 : 66;
       if (seekerImgRef.current) {
         ctx.drawImage(
           seekerImgRef.current,
@@ -390,38 +373,43 @@ export const HugeHideAndSeek: React.FC<MinigameProps> = ({
       }
       sound.playBounce();
 
-      // Phase 2: LIGHTS OUT! Heartbeat starts!
+      // Phase 2: LIGHTS OUT! Silent, unpredictable stalking with 1-3 fake-outs!
       const t1 = window.setTimeout(() => {
         st.phase = 'dark_seeking';
-        setAnnouncement('LIGHTS OUT... Stay quiet! The Huge Seeker is listening...');
+        setAnnouncement('LIGHTS OUT... The Huge Seeker is hunting in the dark...');
         sound.playHeartbeat();
-        heartbeatRef.current = window.setInterval(() => sound.playHeartbeat(), 1050 * speedMult);
+        heartbeatRef.current = window.setInterval(() => sound.playHeartbeat(), 950 * speedMult);
 
-        // Stalk 1 decoy spot first
-        const decoy = SPOTS[Math.floor(Math.random() * SPOTS.length)];
-        st.seekerTargetX = decoy.x;
-        st.seekerTargetY = decoy.y;
+        const fakeOuts = 1 + Math.floor(Math.random() * 3); // 1, 2, or 3 unpredictable fake-outs
+        let stepCount = 0;
 
-        // A pet makes noise in an occupied spot!
-        const t2 = window.setTimeout(() => {
+        const stalkNext = () => {
+          if (stepCount < fakeOuts) {
+            stepCount += 1;
+            const randomSpot = SPOTS[Math.floor(Math.random() * SPOTS.length)];
+            st.seekerTargetX = randomSpot.x;
+            st.seekerTargetY = randomSpot.y;
+            const waitMs = (1200 + Math.random() * 1100) * speedMult;
+            const tFake = window.setTimeout(stalkNext, waitMs);
+            timersRef.current.push(tFake);
+            return;
+          }
+
+          // Sudden unpredictable lunge onto an occupied room — NO warning!
           const occupied = Array.from(new Set(aliveList.map((h) => h.targetSpot)));
           const chosenSpotId = occupied[Math.floor(Math.random() * occupied.length)];
           const targetSpot = SPOTS[chosenSpotId];
-          st.noiseSpot = chosenSpotId;
-          st.noiseStart = performance.now();
           st.seekerTargetX = targetSpot.x;
           st.seekerTargetY = targetSpot.y;
-          setAnnouncement(`SHHH! Someone made noise in ${targetSpot.label}... Seeker is coming!`);
 
-          // Phase 3: JUMPSCARE!
-          const t3 = window.setTimeout(() => {
+          const tStrike = window.setTimeout(() => {
             if (heartbeatRef.current) {
               window.clearInterval(heartbeatRef.current);
               heartbeatRef.current = null;
             }
             st.phase = 'jumpscare';
             st.caughtSpot = chosenSpotId;
-            st.shakeUntil = performance.now() + 950;
+            st.shakeUntil = performance.now() + 1050;
             const foundHere = aliveList.filter((h) => h.targetSpot === chosenSpotId);
             const victim = foundHere[Math.floor(Math.random() * foundHere.length)];
             victim.alive = false;
@@ -454,14 +442,15 @@ export const HugeHideAndSeek: React.FC<MinigameProps> = ({
               timersRef.current.push(tWin);
             } else {
               round += 1;
-              const tNext = window.setTimeout(runRound, 2600 * speedMult);
+              const tNext = window.setTimeout(runRound, 2500 * speedMult);
               timersRef.current.push(tNext);
             }
-          }, 2400 * speedMult);
-          timersRef.current.push(t3);
-        }, 2300 * speedMult);
-        timersRef.current.push(t2);
-      }, 2800 * speedMult);
+          }, (950 + Math.random() * 650) * speedMult);
+          timersRef.current.push(tStrike);
+        };
+
+        stalkNext();
+      }, 2600 * speedMult);
 
       timersRef.current.push(t1);
     };

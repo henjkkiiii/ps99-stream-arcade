@@ -288,10 +288,12 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
   const [simAuthor, setSimAuthor] = useState('YouTubeViewer1');
   const [simText, setSimText] = useState('!giveaway RobloxPlayer123');
 
-  // Pet Library modal
+  // Pet Library & Pre-Round Prize Prompt modal
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [assignTargetId, setAssignTargetId] = useState<string | null>(null);
   const [copiedObs, setCopiedObs] = useState(false);
+  const [prizePromptOpen, setPrizePromptOpen] = useState(false);
+  const [prizeDraft, setPrizeDraft] = useState('');
 
   const wsSyncRef = useRef<WebSocket | null>(null);
   const bcRef = useRef<BroadcastChannel | null>(null);
@@ -729,20 +731,17 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
           <div className="topbar-right">
             <button
               className="btn-chunky btn-green"
-              onClick={() => issueStageCommand('START_GAME')}
+              onClick={() => {
+                setPrizeDraft(settings.winnerPrize || '');
+                setPrizePromptOpen(true);
+              }}
               disabled={participants.length < 2}
             >
               <Play size={15} />
-              Run on Stage
-            </button>
-            <button
-              className="btn-chunky btn-slate"
-              onClick={() => issueStageCommand('RESET_GAME')}
-            >
-              <RotateCcw size={15} />
-              Replay
+              Start Round
             </button>
             <button className="btn-chunky btn-red" onClick={startNewGiveaway}>
+              <RotateCcw size={15} />
               New Giveaway
             </button>
 
@@ -1164,6 +1163,50 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
         </span>
       </footer>
       </div>
+
+      {prizePromptOpen && (
+        <div className="modal-backdrop" onClick={() => setPrizePromptOpen(false)}>
+          <form
+            className="auth-gate-card"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              setSettings((s) => ({ ...s, winnerPrize: prizeDraft.trim() }));
+              setPrizePromptOpen(false);
+              issueStageCommand('START_GAME');
+            }}
+          >
+            <div className="winner-crown">
+              <Gift size={24} />
+              <span>SET WINNER PRIZE</span>
+            </div>
+            <p className="hint-text">What does the winner of this round get?</p>
+            <input
+              type="text"
+              placeholder="e.g. 10M Diamonds, Huge Hell Rock..."
+              value={prizeDraft}
+              onChange={(e) => setPrizeDraft(e.target.value)}
+              autoFocus
+            />
+            <div className="pill-group" style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
+              {['10M Diamonds', '50M Diamonds', 'Huge Pet', 'Exclusive Egg'].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className="pill-btn"
+                  onClick={() => setPrizeDraft(preset)}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <button type="submit" className="btn-chunky btn-green">
+              <Play size={16} />
+              Confirm Prize &amp; Start Round
+            </button>
+          </form>
+        </div>
+      )}
 
       {libraryOpen && (
         <PetLibraryModal

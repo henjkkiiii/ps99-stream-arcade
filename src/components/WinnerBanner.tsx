@@ -84,9 +84,9 @@ export const WinnerBanner: React.FC<WinnerBannerProps> = ({
         {subtitle && <p className="winner-sub">{subtitle}</p>}
 
         {!isStage && onPlayAgain && (
-          <button className="btn-chunky btn-green" onClick={onPlayAgain}>
+          <button className="btn-chunky btn-slate" onClick={onPlayAgain}>
             <RotateCcw size={16} />
-            Replay With Same Viewers
+            Close
           </button>
         )}
       </div>
