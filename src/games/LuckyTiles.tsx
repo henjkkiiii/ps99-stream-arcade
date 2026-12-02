@@ -6,15 +6,21 @@ import { PetSprite } from '../components/PetSprite';
 import { WinnerBanner } from '../components/WinnerBanner';
 import { sound } from '../utils/sound';
 
-const TILE_COLORS = ['#fef08a', '#bae6fd', '#fbcfe8', '#bbf7d0', '#ddd6fe', '#fed7aa'];
+const DISCO_COLORS = [
+  'rgba(56, 217, 255, 0.22)',
+  'rgba(236, 72, 153, 0.22)',
+  'rgba(255, 197, 49, 0.22)',
+  'rgba(139, 92, 246, 0.24)',
+  'rgba(34, 211, 122, 0.22)',
+];
+
+const DISCO_BORDERS = ['#38d9ff', '#ec4899', '#ffc531', '#8b5cf6', '#22d37a'];
 
 interface TilePlayer {
   participant: Participant;
   tileIdx: number;
   alive: boolean;
 }
-
-type TileStatus = 'safe' | 'warning' | 'gone';
 
 export const LuckyTiles: React.FC<MinigameProps> = ({
   participants,
@@ -23,21 +29,23 @@ export const LuckyTiles: React.FC<MinigameProps> = ({
   isStage,
   onGameEnd,
 }) => {
-  const gridDim = Math.max(4, Math.min(7, settings.tileGridSize || 5));
+  const gridDim = Math.max(4, Math.min(6, settings.tileGridSize || 5));
   const totalTiles = gridDim * gridDim;
 
-  const [tiles, setTiles] = useState<TileStatus[]>(() => Array(totalTiles).fill('safe'));
   const [players, setPlayers] = useState<TilePlayer[]>([]);
-  const [status, setStatus] = useState<'idle' | 'playing' | 'finished'>('idle');
+  const [mineTiles, setMineTiles] = useState<Set<number>>(new Set());
+  const [phase, setPhase] = useState<'idle' | 'spinning' | 'detonated' | 'finished'>('idle');
+  const [discoBeat, setDiscoBeat] = useState(0);
   const [roundNum, setRoundNum] = useState(0);
   const [announcement, setAnnouncement] = useState(
-    'Pets hop across tiles — glowing warning tiles disappear and eliminate anyone standing on them!'
+    'Disco Floor Mines! Lights spin across the tiles — when they stop, anyone standing on a Mine is eliminated!'
   );
   const [winner, setWinner] = useState<Participant | null>(null);
-  const timerRef = useRef<number | null>(null);
+
+  const timersRef = useRef<number[]>([]);
   const lastCmdRef = useRef<number>(0);
 
-  const speedMult = settings.gameSpeed === 'turbo' ? 0.45 : settings.gameSpeed === 'fast' ? 0.7 : 1;
+  const speedMult = settings.gameSpeed === 'turbo' ? 0.5 : settings.gameSpeed === 'fast' ? 0.75 : 1;
 
   const placePlayers = (list: Participant[]): TilePlayer[] =>
     list.map((p, i) => ({
@@ -47,44 +55,40 @@ export const LuckyTiles: React.FC<MinigameProps> = ({
     }));
 
   useEffect(() => {
-    if (status === 'idle') {
-      setTiles(Array(totalTiles).fill('safe'));
+    if (phase === 'idle') {
       setPlayers(placePlayers(participants));
+      setMineTiles(new Set());
       setRoundNum(0);
-      setAnnouncement('');
     }
-  }, [participants, totalTiles, status]);
+  }, [participants, totalTiles, phase]);
 
-  const clearTimer = () => {
-    if (timerRef.current) window.clearTimeout(timerRef.current);
+  const clearTimers = () => {
+    timersRef.current.forEach((t) => window.clearTimeout(t));
+    timersRef.current = [];
   };
 
-  const startSurvival = () => {
+  const pickRandomMines = (count: number): Set<number> => {
+    const indices = Array.from({ length: totalTiles }, (_, i) => i).sort(() => Math.random() - 0.5);
+    return new Set(indices.slice(0, count));
+  };
+
+  const startDiscoMines = () => {
     if (participants.length < 2) return;
-    clearTimer();
+    clearTimers();
     sound.playStart();
     setWinner(null);
-    setStatus('playing');
     setRoundNum(1);
-    setAnnouncement('');
 
-    let currentTiles: TileStatus[] = Array(totalTiles).fill('safe');
     let currentPlayers = placePlayers(participants);
-    setTiles(currentTiles);
     setPlayers(currentPlayers);
-
     let round = 1;
 
     const runRound = () => {
-      const safeIndices = currentTiles
-        .map((t, idx) => (t === 'safe' ? idx : -1))
-        .filter((idx) => idx !== -1);
-
-      const alivePlayers = currentPlayers.filter((p) => p.alive);
-      if (alivePlayers.length <= 1 || safeIndices.length <= 1) {
-        const champ = alivePlayers[0]?.participant || participants[0];
+      const aliveList = currentPlayers.filter((p) => p.alive);
+      if (aliveList.length <= 1) {
+        const champ = aliveList[0]?.participant || participants[0];
         setWinner(champ);
-        setStatus('finished');
+        setPhase('finished');
         onGameEnd?.({
           game: 'lucky-tiles',
           winnerUsername: champ.displayName,
@@ -92,141 +96,162 @@ export const LuckyTiles: React.FC<MinigameProps> = ({
           winnerVariant: champ.variant,
           prize: settings.winnerPrize,
           participantCount: participants.length,
-          details: `Survived ${round} Lucky Tile collapses!`,
+          details: `Survived ${round} Disco Mine rounds!`,
         });
         return;
       }
 
-      // Pets hop to random safe tiles
-      currentPlayers = currentPlayers.map((p) => {
-        if (!p.alive) return p;
-        const nextTile = safeIndices[Math.floor(Math.random() * safeIndices.length)];
-        return { ...p, tileIdx: nextTile };
-      });
+      setRoundNum(round);
+      setPhase('spinning');
+      setAnnouncement(`ROUND ${round} • Pets take the Disco Floor! Mines are spinning...`);
+
+      // Pets hop to random tiles on the disco floor
+      currentPlayers = currentPlayers.map((p) =>
+        p.alive ? { ...p, tileIdx: Math.floor(Math.random() * totalTiles) } : p
+      );
       setPlayers(currentPlayers);
       sound.playBounce();
 
-      const dropCount = Math.max(1, Math.min(safeIndices.length - 1, Math.ceil(safeIndices.length * 0.28)));
-      const shuffledSafe = [...safeIndices].sort(() => Math.random() - 0.5);
-      const warningSet = new Set(shuffledSafe.slice(0, dropCount));
+      const mineCount = Math.max(4, Math.floor(totalTiles * 0.34));
+      const totalSteps = 16;
+      let step = 0;
 
-      currentTiles = currentTiles.map((t, i) => (warningSet.has(i) ? 'warning' : t));
-      setTiles(currentTiles);
+      const spinStep = () => {
+        step += 1;
+        setDiscoBeat((b) => b + 1);
+        const nextMines = pickRandomMines(mineCount);
+        setMineTiles(nextMines);
+        sound.playTick(step < 11 ? 140 : 20);
 
-      timerRef.current = window.setTimeout(() => {
-        currentTiles = currentTiles.map((t, i) => (warningSet.has(i) ? 'gone' : t));
-        setTiles(currentTiles);
-
-        const nextAliveCandidates = currentPlayers.filter(
-          (p) => p.alive && !warningSet.has(p.tileIdx)
-        );
-
-        let eliminatedNames: string[] = [];
-
-        if (nextAliveCandidates.length === 0) {
-          // Rescue 1 lucky survivor so never everyone is eliminated
-          const aliveBefore = currentPlayers.filter((p) => p.alive);
-          const lucky = aliveBefore[Math.floor(Math.random() * aliveBefore.length)];
-          const remainingSafe = currentTiles.findIndex((t) => t === 'safe');
-          eliminatedNames = aliveBefore
-            .filter((p) => p.participant.id !== lucky.participant.id)
-            .map((p) => p.participant.displayName);
-
-          currentPlayers = currentPlayers.map((p) =>
-            p.participant.id === lucky.participant.id
-              ? { ...p, tileIdx: remainingSafe >= 0 ? remainingSafe : p.tileIdx, alive: true }
-              : { ...p, alive: false }
-          );
-          sound.playEliminate();
-        } else {
-          eliminatedNames = currentPlayers
-            .filter((p) => p.alive && warningSet.has(p.tileIdx))
-            .map((p) => p.participant.displayName);
-          if (eliminatedNames.length > 0) sound.playEliminate();
-          currentPlayers = currentPlayers.map((p) =>
-            p.alive && warningSet.has(p.tileIdx) ? { ...p, alive: false } : p
-          );
-        }
-
-        if (eliminatedNames.length > 0) {
-          setAnnouncement(`Fell through tiles: ${eliminatedNames.join(', ')}`);
-        } else {
-          setAnnouncement('Everyone stayed on safe tiles!');
-        }
-
-        setPlayers(currentPlayers);
-        const survivors = currentPlayers.filter((p) => p.alive);
-
-        if (survivors.length <= 1) {
-          const champ = survivors[0]?.participant || participants[0];
-          setWinner(champ);
-          setStatus('finished');
-          onGameEnd?.({
-            game: 'lucky-tiles',
-            winnerUsername: champ.displayName,
-            winnerPetName: champ.pet.name,
-            winnerVariant: champ.variant,
-            prize: settings.winnerPrize,
-            participantCount: participants.length,
-            details: `Survived ${round} Lucky Tile collapses!`,
-          });
+        if (step < totalSteps) {
+          // Ease out deceleration: fast -> slow suspenseful stop!
+          const delay =
+            step < 9
+              ? 85
+              : step < 12
+                ? 150
+                : step < 14
+                  ? 250
+                  : 400;
+          const t = window.setTimeout(spinStep, delay * speedMult);
+          timersRef.current.push(t);
           return;
         }
 
-        round += 1;
-        setRoundNum(round);
-        timerRef.current = window.setTimeout(runRound, 1800 * speedMult);
-      }, 2100 * speedMult);
+        // STOPPED! Detonate mines on final tiles
+        // Guarantee at least 1 alive pet is hit if possible? No, keep it fair random,
+        // just guarantee NOT ALL alive pets die!
+        setPhase('detonated');
+        sound.playScare();
+
+        const aliveNow = currentPlayers.filter((p) => p.alive);
+        const survivorsIfDetonated = aliveNow.filter((p) => !nextMines.has(p.tileIdx));
+
+        let eliminatedNames: string[] = [];
+        if (survivorsIfDetonated.length === 0) {
+          // Spare 1 lucky survivor so never everyone dies at once
+          const lucky = aliveNow[Math.floor(Math.random() * aliveNow.length)];
+          eliminatedNames = aliveNow
+            .filter((p) => p.participant.id !== lucky.participant.id)
+            .map((p) => p.participant.displayName);
+          currentPlayers = currentPlayers.map((p) =>
+            p.participant.id === lucky.participant.id ? p : { ...p, alive: false }
+          );
+        } else {
+          eliminatedNames = aliveNow
+            .filter((p) => nextMines.has(p.tileIdx))
+            .map((p) => p.participant.displayName);
+          currentPlayers = currentPlayers.map((p) =>
+            p.alive && nextMines.has(p.tileIdx) ? { ...p, alive: false } : p
+          );
+        }
+
+        setPlayers(currentPlayers);
+        const remaining = currentPlayers.filter((p) => p.alive);
+
+        if (eliminatedNames.length > 0) {
+          setAnnouncement(`BOOM! Eliminated on mines: ${eliminatedNames.join(', ')}`);
+        } else {
+          setAnnouncement('PHEW! Nobody got hit by the mines! Spinning again...');
+        }
+
+        if (remaining.length <= 1) {
+          const champ = remaining[0]?.participant || participants[0];
+          const tWin = window.setTimeout(() => {
+            setWinner(champ);
+            setPhase('finished');
+            onGameEnd?.({
+              game: 'lucky-tiles',
+              winnerUsername: champ.displayName,
+              winnerPetName: champ.pet.name,
+              winnerVariant: champ.variant,
+              prize: settings.winnerPrize,
+              participantCount: participants.length,
+              details: `Survived ${round} Disco Mine rounds!`,
+            });
+          }, 1500 * speedMult);
+          timersRef.current.push(tWin);
+        } else {
+          round += 1;
+          const tNext = window.setTimeout(runRound, 2200 * speedMult);
+          timersRef.current.push(tNext);
+        }
+      };
+
+      const tStart = window.setTimeout(spinStep, 700 * speedMult);
+      timersRef.current.push(tStart);
     };
 
-    timerRef.current = window.setTimeout(runRound, 1000 * speedMult);
+    runRound();
   };
 
   const resetTiles = () => {
-    clearTimer();
-    setStatus('idle');
+    clearTimers();
+    setPhase('idle');
     setWinner(null);
     setRoundNum(0);
-    setAnnouncement('');
-    setTiles(Array(totalTiles).fill('safe'));
+    setMineTiles(new Set());
     setPlayers(placePlayers(participants));
+    setAnnouncement(
+      'Disco Floor Mines! Lights spin across the tiles — when they stop, anyone standing on a Mine is eliminated!'
+    );
   };
 
   useEffect(() => {
     if (!command || command.nonce === lastCmdRef.current) return;
     lastCmdRef.current = command.nonce;
-    if (command.type === 'START_GAME') startSurvival();
+    if (command.type === 'START_GAME') startDiscoMines();
     if (command.type === 'RESET_GAME') resetTiles();
   }, [command]);
 
-  useEffect(() => clearTimer, []);
+  useEffect(() => clearTimers, []);
 
   const aliveCount = players.filter((p) => p.alive).length;
 
   return (
-    <div className="env-tiles game-stage-shell">
+    <div className="game-stage-shell">
       <div className="stage-top-bar">
         <div className="stage-title-badge">
-          <Grid size={20} />
-          <span>LUCKY TILES</span>
+          <Grid size={18} />
+          <span>DISCO MINES</span>
         </div>
 
         <div className="royale-counter">
-          ROUND {roundNum} • ALIVE: <strong>{aliveCount}</strong>/{participants.length}
+          ROUND <strong>{roundNum}</strong> • ALIVE: <strong>{aliveCount}</strong>/{participants.length}
         </div>
 
         {!isStage && (
           <div className="stage-actions">
             <button
-              className="btn-chunky btn-teal"
-              disabled={participants.length < 2 || status === 'playing'}
-              onClick={startSurvival}
+              className="btn-chunky btn-green"
+              disabled={participants.length < 2 || phase === 'spinning' || phase === 'detonated'}
+              onClick={startDiscoMines}
             >
-              <Play size={16} />
-              Start Game
+              <Play size={15} />
+              Spin Disco Floor
             </button>
             <button className="btn-chunky btn-slate" onClick={resetTiles}>
-              <RotateCcw size={16} />
+              <RotateCcw size={15} />
               Reset
             </button>
           </div>
@@ -237,25 +262,47 @@ export const LuckyTiles: React.FC<MinigameProps> = ({
 
       {participants.length < 2 ? (
         <div className="empty-stage-msg">
-          Add at least 2 participants to play Lucky Tiles!
+          Add at least 2 participants to play Disco Mines!
         </div>
       ) : (
         <div
           className="tiles-grid"
           style={{ gridTemplateColumns: `repeat(${gridDim}, minmax(0, 1fr))` }}
         >
-          {tiles.map((tileState, idx) => {
+          {Array.from({ length: totalTiles }, (_, idx) => {
             const occupants = players.filter((p) => p.alive && p.tileIdx === idx);
+            const isMine = mineTiles.has(idx);
+            const colorIdx = (idx + discoBeat) % DISCO_COLORS.length;
+            const isDetonatedMine = isMine && phase === 'detonated';
+            const isSpinningMine = isMine && phase === 'spinning';
+
             return (
               <div
                 key={idx}
-                className={`mine-tile tile-${tileState}`}
+                className={`mine-tile ${
+                  isDetonatedMine
+                    ? 'disco-boom'
+                    : isSpinningMine
+                      ? 'disco-mine-spin'
+                      : 'disco-tile'
+                }`}
+                style={
+                  !isMine
+                    ? {
+                        background: DISCO_COLORS[colorIdx],
+                        borderColor: DISCO_BORDERS[colorIdx],
+                      }
+                    : undefined
+                }
               >
-                {occupants.length === 0 && tileState === 'safe' && (
+                {occupants.length === 0 && !isMine && (
                   <Gem size={18} className="mine-tile-bg-icon safe-icon" />
                 )}
-                {tileState === 'warning' && (
-                  <Bomb size={18} className="mine-tile-bg-icon warn-icon" />
+                {isMine && (
+                  <Bomb
+                    size={isDetonatedMine ? 24 : 18}
+                    className={`mine-tile-bg-icon ${isDetonatedMine ? 'boom-icon' : 'warn-icon'}`}
+                  />
                 )}
                 <div className="tile-occupants">
                   {occupants.map((o) => (
@@ -271,11 +318,11 @@ export const LuckyTiles: React.FC<MinigameProps> = ({
         </div>
       )}
 
-      {winner && status === 'finished' && (
+      {winner && phase === 'finished' && (
         <WinnerBanner
           winner={winner}
           prize={settings.winnerPrize}
-          subtitle={`Last pet standing after ${roundNum} rounds!`}
+          subtitle={`Last Pet Dancing after ${roundNum} Disco Rounds!`}
           onPlayAgain={resetTiles}
           isStage={isStage}
         />

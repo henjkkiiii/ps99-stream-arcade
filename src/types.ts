@@ -4,7 +4,7 @@ export type MinigameId =
   | 'cases'
   | 'hide-and-seek'
   | 'pet-plinko'
-  | 'pet-crash'
+  | 'pet-sumo'
   | 'pet-wheel'
   | 'lucky-tiles'
   | 'diamond-rush';

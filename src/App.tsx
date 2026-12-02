@@ -19,8 +19,8 @@ import {
   RotateCcw,
   Settings,
   Shuffle,
+  Swords,
   Trash2,
-  TrendingUp,
   Unlock,
   UserPlus,
   Users,
@@ -45,7 +45,7 @@ import { StageView } from './components/StageView';
 import { CaseOpening } from './games/CaseOpening';
 import { HugeHideAndSeek } from './games/HugeHideAndSeek';
 import { PetPlinko } from './games/PetPlinko';
-import { PetCrash } from './games/PetCrash';
+import { PetSumo } from './games/PetSumo';
 import { PetWheel } from './games/PetWheel';
 import { LuckyTiles } from './games/LuckyTiles';
 import { DiamondRush } from './games/DiamondRush';
@@ -73,10 +73,10 @@ const DEFAULT_SETTINGS: GameSettings = {
 const GAMES: Array<{ id: MinigameId; label: string; icon: React.ReactNode }> = [
   { id: 'cases', label: 'Case Battles', icon: <PackageOpen size={16} /> },
   { id: 'hide-and-seek', label: 'Huge Hide & Seek', icon: <Eye size={16} /> },
+  { id: 'pet-sumo', label: 'Pet Sumo', icon: <Swords size={16} /> },
   { id: 'pet-plinko', label: 'Pet Plinko', icon: <CircleDot size={16} /> },
-  { id: 'pet-crash', label: 'Pet Crash', icon: <TrendingUp size={16} /> },
   { id: 'pet-wheel', label: 'Pet Wheel', icon: <Disc size={16} /> },
-  { id: 'lucky-tiles', label: 'Lucky Mines', icon: <Grid size={16} /> },
+  { id: 'lucky-tiles', label: 'Disco Mines', icon: <Grid size={16} /> },
   { id: 'diamond-rush', label: 'Diamond Rush', icon: <Gem size={16} /> },
 ];
 
@@ -617,8 +617,8 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
         return <HugeHideAndSeek {...props} />;
       case 'pet-plinko':
         return <PetPlinko {...props} />;
-      case 'pet-crash':
-        return <PetCrash {...props} />;
+      case 'pet-sumo':
+        return <PetSumo {...props} />;
       case 'pet-wheel':
         return <PetWheel {...props} />;
       case 'lucky-tiles':

@@ -4,7 +4,7 @@ import { EggRecord, GameSettings, MinigameId, PetRecord, SyncState } from '../ty
 import { CaseOpening } from '../games/CaseOpening';
 import { HugeHideAndSeek } from '../games/HugeHideAndSeek';
 import { PetPlinko } from '../games/PetPlinko';
-import { PetCrash } from '../games/PetCrash';
+import { PetSumo } from '../games/PetSumo';
 import { PetWheel } from '../games/PetWheel';
 import { LuckyTiles } from '../games/LuckyTiles';
 import { DiamondRush } from '../games/DiamondRush';
@@ -107,8 +107,8 @@ export const StageView: React.FC<StageViewProps> = ({ pets, eggs, rap }) => {
         return <HugeHideAndSeek {...props} />;
       case 'pet-plinko':
         return <PetPlinko {...props} />;
-      case 'pet-crash':
-        return <PetCrash {...props} />;
+      case 'pet-sumo':
+        return <PetSumo {...props} />;
       case 'pet-wheel':
         return <PetWheel {...props} />;
       case 'lucky-tiles':
