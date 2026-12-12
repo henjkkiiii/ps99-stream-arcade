@@ -456,8 +456,15 @@ app.get('/api/image/:id', async (req, res) => {
   res.send(buf);
 });
 
+// @ts-expect-error The minigames engine is native JavaScript.
+import { wss as studio, findPets } from '../studio/bridge.js'
+app.get('/api/studio/pets', (req, res) => res.json(findPets(String(req.query.q || ''))))
 const distDir = path.join(ROOT_DIR, 'dist');
 if (fs.existsSync(distDir)) {
+  app.get(['/', '/live', '/live/'], (_req,res) => {
+    res.setHeader('Referrer-Policy','no-referrer')
+    res.sendFile(path.join(distDir,'studio.html'))
+  })
   app.use(express.static(distDir, { dotfiles: 'allow' }));
   app.get(['/', '/stage', '/control'], (_req, res) => {
     res.sendFile(path.join(distDir, 'index.html'), { dotfiles: 'allow' });
@@ -465,7 +472,21 @@ if (fs.existsSync(distDir)) {
 }
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({ noServer: true });
+server.on('upgrade', (req, socket, head) => {
+  try {
+    const url = new URL(req.url || '/', 'http://localhost')
+    if (url.pathname !== '/ws' && url.pathname !== '/studio-ws') return socket.destroy()
+    const target: WebSocketServer = url.pathname === '/studio-ws' ? studio : wss
+    if (target === studio) {
+      if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return socket.destroy()
+      const host = verifySessionToken(parseCookies(req.headers.cookie).ps99_session)
+      const viewer = url.searchParams.get('role') === 'live' && isObsTokenValid(url.searchParams.get('token'))
+      if (!host && !viewer) return socket.destroy()
+    }
+    target.handleUpgrade(req,socket,head,ws => target.emit('connection',ws,req))
+  } catch { socket.destroy() }
+})
 
 let latestSyncPayload: string | null = null;
 
@@ -803,7 +824,7 @@ wss.on('connection', (ws, req) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`PS99 Stream Arcade server listening on http://localhost:${PORT}`);
+  console.log(`StevenRky Minigames server listening on http://localhost:${PORT}`);
   // Warm up cache quietly in background
   fetchPets().catch(() => {});
   fetchEggs().catch(() => {});

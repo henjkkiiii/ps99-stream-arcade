@@ -250,7 +250,7 @@ export function App() {
     return (
       <div className="auth-gate-screen">
         <div className="auth-gate-card">
-          <div className="brand-logo">PS99</div>
+          <img width="72" style={{borderRadius:"50%"}} src="/channel.jpg" alt="StevenRky Minigames" />
           <h2>Checking Access...</h2>
         </div>
       </div>
@@ -261,9 +261,9 @@ export function App() {
     return (
       <div className="auth-gate-screen">
         <form className="auth-gate-card" onSubmit={handleLogin}>
-          <div className="brand-logo">PS99</div>
+          <img width="72" style={{borderRadius:"50%"}} src="/channel.jpg" alt="StevenRky Minigames" />
           <h2>Streamer Access Only</h2>
-          <p className="hint-text">Enter the streamer password to unlock PS99 Stream Arcade.</p>
+          <p className="hint-text">Enter the streamer password to unlock StevenRky Minigames.</p>
           <input
             type="password"
             placeholder="Enter password..."
@@ -698,8 +698,8 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
             <Gem size={18} />
           </div>
           <div className="logo-text">
-            <span className="logo-title">PS99</span>
-            <span className="logo-99">ARCADE</span>
+            <span className="logo-title">StevenRky</span>
+            <span className="logo-99">Minigames</span>
           </div>
         </div>
 
@@ -1208,7 +1208,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
 
       <footer className="app-footer">
         <span>
-          PS99 Stream Arcade is an unofficial fan project using fictional in-game rewards only. Pet
+          StevenRky Minigames is an unofficial fan project using fictional in-game rewards only. Pet
           data &amp; artwork sourced from the BIG Games PS99 Public API.
         </span>
       </footer>
