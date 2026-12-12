@@ -305,7 +305,7 @@ export class Store {
     }
     this.participants.push(participant)
     const pending = this.game
-    if (pending && !pending.done && Date.now() < pending.startAt) {
+    if (pending && !pending.done && Date.now() < (pending.series?.startAt ?? pending.startAt)) {
       // Rebuild the draw before play starts, retaining the original countdown and prize.
       const round = engines[pending.type].create({
         participants: [...this.participants], settings: pending.settingsUsed, startAt: pending.startAt
@@ -554,7 +554,7 @@ export class Store {
       at: Date.now(),
       prize: game.prize,
       playerCount: game.participants?.length || this.participants.length,
-      durationMs: Math.max(0, (game.finishedAt || Date.now()) - (game.startAt || Date.now())),
+      durationMs: Math.max(0, (game.finishedAt || Date.now()) - (game.series?.startAt ?? game.startAt ?? Date.now())),
       winner: winner
         ? {
             username: winner.username,
@@ -585,6 +585,9 @@ export class Store {
   }
 
   topPlayers(game) {
+    if(game.series)return game.series.scores.slice(0,3).map((row,i)=>({
+      ...game.participants.find(p=>p.pid===row.pid),points:row.points,placement:i+1
+    }))
     let list = []
     if (game.racers) {
       list = [...game.racers]

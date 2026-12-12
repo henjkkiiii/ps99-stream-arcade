@@ -45,7 +45,7 @@ export function Festival({g,Art}){
  {king&&<b>♛</b>}<Art pet={participants[p.i].pet}/>{show&&<span>{participants[p.i].username}</span>}
  </div>})}
  {g.effects.slice(-18).map(e=><b className="burst" key={e.id} style={pos(e)}>{e.text}</b>)}
- {champion&&<strong className="finish">{champion} wins!</strong>}
+ {champion&&<strong className="finish">{champion} wins the heat!</strong>}
  </div>
  <div className="leaders">{order.slice(0,3).map((p,i)=><div key={p.i}><b>#{i+1}</b><span>{participants[p.i].username}</span>{type!=='meteor'&&<strong>{fmt(p)}</strong>}</div>)}</div>
  </div>

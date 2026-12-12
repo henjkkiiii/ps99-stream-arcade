@@ -92,7 +92,15 @@ function Race({g,now}){
 
 export function Stage({s}){
  const g=s.game,now=s.serverNow
- if(g.done)return <div className="result"><div className="rays"/>{Array.from({length:44},(_,i)=><i className="confetti" key={i} style={{left:(i*17%100)+'%',background:['#c0fa63','#ffb43c','#ed83ff','#38deff'][i%4],animationDelay:-(i%13)*.32+'s',animationDuration:(3+i%4*.55)+'s'}}/>)}{g.winner?<><b>★ ROUND WINNER ★</b><Art pet={g.winner.pet}/><h1>{g.winner.username}</h1><strong>{g.prize?("★ "+g.prize):g.winner.pet.name}</strong></>:<h2>Round ended</h2>}</div>
+ if(g.series?.resumeAt)return <div className="result interval">
+ <div className="rays"/><b>HEAT {g.series.heat} · {g.series.lastWinner} +3</b>
+ <h2>Overall standings</h2>
+ {g.series.scores.slice(0,3).map((row,i)=><div className="standing" key={row.pid}>
+ <b>#{i+1}</b><Art pet={g.participants.find(p=>p.pid===row.pid).pet}/><span>{row.username}</span><strong>{row.points} pts</strong>
+ </div>)}
+ <small>Next heat in {Math.max(1,Math.ceil((g.series.resumeAt-now)/1000))}s</small>
+ </div>
+ if(g.done)return <div className="result"><div className="rays"/>{Array.from({length:44},(_,i)=><i className="confetti" key={i} style={{left:(i*17%100)+'%',background:['#c0fa63','#ffb43c','#ed83ff','#38deff'][i%4],animationDelay:-(i%13)*.32+'s',animationDuration:(3+i%4*.55)+'s'}}/>)}{g.winner?<><b>★ MATCH WINNER ★</b><Art pet={g.winner.pet}/><h1>{g.winner.username}</h1>{g.series&&<b>{g.series.scores[0].points} points · {g.series.heat} heats</b>}<strong>{g.prize?("★ "+g.prize):g.winner.pet.name}</strong></>:<h2>Round ended</h2>}</div>
  if(g.festival)return <><Festival g={g} Art={Art}/>{now<g.startAt&&<div className="count">{Math.ceil((g.startAt-now)/1000)}</div>}</>
  const matches=g.rounds?.flat().filter(m=>m.at<=now&&m.status!=='bye')
  const m=matches?.[matches.length-1]

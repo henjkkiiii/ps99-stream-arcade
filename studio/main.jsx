@@ -130,21 +130,24 @@ function App(){
   close()
  }}>
   <small>{name} · {n} players</small>
-  <label>What will the winner receive?<input autoFocus name="prize" maxLength={60} placeholder="e.g. A custom pet nickname" autoComplete="off"/></label>
+  <small>About 90 seconds across multiple heats. The top three earn 3, 2 and 1 point. Ties go to the most heat wins, then the better recent finish.</small>
+ <label>What will the winner receive?<input autoFocus name="prize" maxLength={60} placeholder="e.g. A custom pet nickname" autoComplete="off"/></label>
   <small>Shown on stream and saved in history. You hand out the prize. Leave blank for a practice round.</small>
   <button className="primary" disabled={!online||n<2||!!busy}><I n="play"/>Start {name}</button>
  </form></Dialog>
  const competing=new Set(g?.participants.map(p=>p.pid))
  const waiting=busy?ps.filter(p=>!competing.has(p.id)).length:0
  const roster=busy?g.participants.length+' playing'+(waiting?' · '+waiting+' next round':'') : n+' / '+a.participantsLimit+' players'
- const poster=<div className="poster"><Scene mode={mode}/><div className="copy"><b><I n="flag"/>{live||full?'UP NEXT':'SELECTED GAME'}</b><h1 className={mode}>{name}</h1><p>{desc}</p><small><I n="people"/> 2–{max} players</small></div></div>
+ const elapsed=Math.max(0,Math.floor((s.serverNow-(g?.series?.startAt||s.serverNow))/1000))
+ const progress=busy&&g.series?'Heat '+g.series.heat+' · '+Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0'):''
+ const poster=<div className="poster"><Scene mode={mode}/><div className="copy"><b><I n="flag"/>{live||full?'UP NEXT':'SELECTED GAME'}</b><h1 className={mode}>{name}</h1><p>{desc}</p><small><I n="people"/> 2–{max} players · ~90 sec</small></div></div>
  const status=!online?'Reconnecting…':manual?'Manual lobby':cs.connected?(cs.platform==='sim'?'Simulated chat':cs.platform+' connected'):cs.detail
  if(live||full)return <div className="live">{prompt}{full&&!prompt&&<ScreenTools {...{exit,g,mode,modes,n,online,play,send}}/>}<header><Logo/><div className="spacer"/><strong>{!online?status:manual?'Host entry':!cs.connected?'Chat offline':(cs.platform==='sim'?'Demo • ':'')+'Type !join or !giveaway'}</strong></header>{g?<Stage s={s}/>:poster}
- <footer><b>{roster}</b>{g?.prize?<strong className="prizeLine">★ {g.prize}</strong>:<div>{ps.slice(-10).map(p=><Art key={p.id} pet={p.pet}/>)}</div>}{!g?.prize&&a.broadcast.showChatTicker&&s.chatMessages.length>0&&<span>{s.chatMessages.at(-1).username} · {s.chatMessages.at(-1).text}</span>}</footer></div>
+ <footer><b>{progress||roster}</b>{g?.prize?<strong className="prizeLine">★ {g.prize}</strong>:<div>{ps.slice(-10).map(p=><Art key={p.id} pet={p.pet}/>)}</div>}{!g?.prize&&a.broadcast.showChatTicker&&s.chatMessages.length>0&&<span>{s.chatMessages.at(-1).username} · {s.chatMessages.at(-1).text}</span>}</footer></div>
  return <><nav><header><Logo/><div className="spacer"/><button title="Round history" onClick={()=>open('History')}><I n="history"/></button><button title="Settings" onClick={()=>open('Settings')}><I n="sliders"/></button><button className="fullBtn" onClick={enter} title="Fullscreen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg><span>Fullscreen</span></button></header></nav>
  <main><button className="mobileYT" onClick={()=>open('YouTube Live')}>{cs.platform==='youtube'&&cs.connected?'YouTube connected':'Connect YouTube'} ›</button><section className="dashboard">
  <div className="panel preview">{g?<Stage s={s}/>:poster}
- {g?.prize&&<div className="prizeBar">★ Prize · {g.prize}</div>}<div className="controls"><div><b><i className={online?'dot':'dot off'}/>{busy?'Round in progress':g?'Round complete':n<2?'Waiting for players':n>max?'Too many players':'Ready to play'}</b><small>{busy?roster:g?n+' queued · Previous entries cleared':n<2?'Add '+(2-n)+' more to start':n>max?'This game supports '+max+' players':n+' players in the lobby'}</small></div>
+ {g?.prize&&<div className="prizeBar">★ Prize · {g.prize}</div>}<div className="controls"><div><b><i className={online?'dot':'dot off'}/>{busy?progress||'Round in progress':g?'Round complete':n<2?'Waiting for players':n>max?'Too many players':'Ready to play'}</b><small>{busy?roster:g?n+' queued · Previous entries cleared':n<2?'Add '+(2-n)+' more to start':n>max?'This game supports '+max+' players':n+' players in the lobby'}</small></div>
  <button title={sound.current?'Mute victory sound':'Enable victory sound'} onClick={()=>{audio??=new AudioContext();audio.resume();send('settings.update',{broadcast:{sound:!sound.current}})}}><I n={sound.current?'sound':'mute'}/></button>
  {g&&<button className={busy?'danger':''} disabled={!online} onClick={()=>busy?open('Stop round'):send('game.stop')}>{busy?'Stop round':'Lobby'}</button>}
  {!busy&&<button disabled={!online||n<2||n>max} className="primary" onClick={play}><I n="play"/>{g?'Next round':'Start round'}</button>}</div></div>

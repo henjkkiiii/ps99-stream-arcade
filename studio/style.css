@@ -373,3 +373,12 @@ h1.tournament,h1.tiles{font-size:6.9cqw}
 @keyframes ringout{to{translate:var(--x) var(--y);rotate:180deg;opacity:0;scale:.55}}
 @keyframes rumble{to{translate:0 -.24cqw}}
 
+
+.interval{gap:1cqw}
+.interval h2{font-size:3.1cqw}
+.interval>small{font-size:clamp(11px,1.55cqw,26px);color:white}
+.standing{width:63%;height:13%;display:flex;align-items:center;gap:1.5cqw;background:#180f29a8;padding:0 2cqw;border-radius:1cqw;font-size:2cqw;font-weight:bold}
+.standing img{height:90%}
+.standing span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;text-align:left}
+.standing strong{white-space:nowrap}
+.result>b{max-width:95%;overflow-wrap:anywhere}
