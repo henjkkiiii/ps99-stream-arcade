@@ -1,9 +1,10 @@
+import {extraModes,Backdrop,Festival} from './Festival'
 import React from 'react'
 export const modes={
  racing:['Pet Racing','Sprint to the finish on Sunset Speedway.',100,'14968318074','14968188553','#ff7654','#ffcb63'],
  royale:['Pet Royale','Stay inside the shrinking ring. Last pet standing wins.',100,'14968243135','15260344049','#9d66ff','#f08aff'],
  tiles:['Tile Survival','Jump to safety before the floor disappears.',100,'14968178095','14968300735','#17a9cd','#75ffe1'],
- tournament:['Tournament','Go head to head in a knockout bracket.',100,'14968359346','14968223807','#e09228','#ffe773']
+ tournament:['Tournament','Go head to head in a knockout bracket.',100,'14968359346','14968223807','#e09228','#ffe773'],...extraModes
 }
 export function Art({pet,id,cls=''}) {
  return <img fetchPriority={id?'high':'auto'} decoding="async" draggable="false" alt="" className={'pet '+cls+' '+(pet?.variant||'')} onError={e=>{if(!e.currentTarget.src.endsWith('/channel.jpg')) e.currentTarget.src='/channel.jpg'}} src={'/api/image/'+(id || (pet.useGoldenArt?pet.goldenThumbnail:pet.thumbnail))+location.search}/>
@@ -35,7 +36,7 @@ function World({mode}){
  <path d="M669 0L596 196L641 182L562 410L704 138L658 152L739 0Z" fill="#ffd355"/>
  <path d="M607 28L628 42L644 20L659 42L683 28L672 63H616Z" fill="#ffd451" stroke="#fff4b1" strokeWidth="4"/>
  </>}
- {stars}</svg>
+ <Backdrop mode={mode}/>{stars}</svg>
 }
 function Cast({mode,a,b,small}){
  return <div className={'cast '+(small?'mini':'')}><Art cls="side" id={b}/><Art cls="mainPet" id={a}/>
@@ -68,7 +69,8 @@ export function Scene({mode,small=false}){
 function Token({p,style,show=true}){return <div className="token" style={style}><Art pet={p.pet}/>{show&&<span>{p.username}</span>}</div>}
 export function Stage({s}){
  const g=s.game,now=s.serverNow
- if(g.done)return <div className="result"><div className="rays"/>{Array.from({length:44},(_,i)=><i className="confetti" key={i} style={{left:(i*17%100)+'%',background:['#c0fa63','#ffb43c','#ed83ff','#38deff'][i%4],animationDelay:-(i%13)*.32+'s',animationDuration:(3+i%4*.55)+'s'}}/>)}{g.winner?<><b>★ ROUND WINNER ★</b><Art pet={g.winner.pet}/><h1>{g.winner.username}</h1><strong>{g.winner.pet.name}</strong></>:<h2>Round ended</h2>}</div>
+ if(g.done)return <div className="result"><div className="rays"/>{Array.from({length:44},(_,i)=><i className="confetti" key={i} style={{left:(i*17%100)+'%',background:['#c0fa63','#ffb43c','#ed83ff','#38deff'][i%4],animationDelay:-(i%13)*.32+'s',animationDuration:(3+i%4*.55)+'s'}}/>)}{g.winner?<><b>★ ROUND WINNER ★</b><Art pet={g.winner.pet}/><h1>{g.winner.username}</h1><strong>{g.prize?("★ "+g.prize):g.winner.pet.name}</strong></>:<h2>Round ended</h2>}</div>
+ if(g.festival)return <><Festival g={g} Art={Art}/>{now<g.startAt&&<div className="count">{Math.ceil((g.startAt-now)/1000)}</div>}</>
  const field=g.racers?.length>12?[...g.racers].sort((a,b)=>(a.place||101)-(b.place||101)||b.progress-a.progress):g.racers
  const page=field?.length>12?Math.max(0,Math.floor((now-g.startAt)/4000))%Math.ceil((field.length-4)/8):0
  const rows=field?.length>12?[...field.slice(0,4),...field.slice(4+page*8,12+page*8)]:field

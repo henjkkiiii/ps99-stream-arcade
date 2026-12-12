@@ -255,3 +255,61 @@ h1.tournament,h1.tiles{font-size:6.9cqw}
 @keyframes twinkle{to{opacity:.45;scale:.76}}
 
 .mobileYT{display:none}@media(max-width:980px){.mobileYT{display:flex;background:#53283a;border:1px solid #914259}.ytConnect{display:none}}
+
+.preview,.live{position:relative}
+.live{position:fixed;inset:0;background:#100f17}
+.fullBtn{background:#fff5da;color:#1c1524}
+.fullBtn:hover:enabled{background:#ffcf61}
+.screenTools{display:flex;align-items:center;gap:8px;position:absolute;bottom:10%;left:50%;transform:translateX(-50%);z-index:15;min-width:max-content;border-radius:16px;padding:8px;background:#151323ee;border:1px solid #ffffff36;box-shadow:0 10px 24px #100c2088;transition:opacity .25s}
+.screenTools select{width:auto}
+.screenTools.quiet:not(:has(:focus-visible)):not(:has(select:focus)){opacity:0;pointer-events:none}
+.live:has(.screenTools.quiet){cursor:none}
+@media(min-width:981px){.games{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.games button>div{height:10cqw}.games strong{font-size:clamp(13px,1.66cqw,18px);margin:9px 0 0 10px}.games small{margin-left:10px;font-size:12px}.games button{padding-bottom:10px}}
+@media(min-width:641px) and (max-width:980px){.games{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:640px){.fullBtn{padding:9px;gap:4px;font-size:12px}.screenTools{gap:4px;padding:5px}.screenTools button,.screenTools select{padding:8px 6px;font-size:11px}}
+@media(max-width:380px){.fullBtn span{display:none}}
+.copy h1.meteor,.copy h1.crown,.copy h1.colors{font-size:6.9cqw}
+.scene.crown .cast .mainPet{top:23%;height:65%}
+.festival{background:#171334}
+.festival .score{background:#120f20;font-size:clamp(11px,1.9cqw,42px)}
+.field{position:relative;flex:1;margin:0;overflow:hidden;isolation:isolate}
+.meteor .field{background:radial-gradient(circle,#ff956533 1px,transparent 2px) 0 0 / 3cqw 3cqw,radial-gradient(ellipse,#9a3946,#31172e)}
+.honey .field{background:radial-gradient(circle,#d5f58022 18%,transparent 20%) 0 0 / 4cqw 4cqw,linear-gradient(40deg,#165c48,#539545)}
+.climb .field{background:linear-gradient(#2c5ccd,#4eb8ef 75%,#c9ffff)}
+.crown .field{background:repeating-conic-gradient(from 25deg,#fbd0ff0c 0 10deg,transparent 10deg 20deg),radial-gradient(ellipse,#a74496,#301756);box-shadow:inset 0 0 0 .4cqw #f6be57}
+.orbit .field{background:radial-gradient(circle,#b8d5ff66 1px,transparent 1.7px) 0 0/3.3cqw 3.3cqw,radial-gradient(ellipse,#381563,#110d2a)}
+.runner,.burst,.dangerZone,.flower,.gate,.lap,.finish{position:absolute;transform:translate(-50%,-50%);text-align:center}
+.runner{transition:left .105s linear,top .105s linear;aspect-ratio:1}
+.runner img{width:100%;height:100%}
+.runner span{display:block;position:absolute;left:50%;transform:translateX(-50%);bottom:-12%;border-radius:5px;background:#100d23dc;padding:1px 5px;max-width:13cqw;font-size:clamp(8px,1.22cqw,24px);font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.king b{position:absolute;top:-50%;font:900 5cqw Georgia;color:#ffe052;text-shadow:0 0 8px #f27500;left:50%;transform:translateX(-50%)}
+.king img{filter:drop-shadow(0 0 1cqw gold)}
+.zone{position:absolute;width:50%;height:50%;display:grid;place-items:center;font-size:10cqw;color:#ffffff40;transition:opacity .2s}
+.dangerZone{border:.28cqw dashed #ffd9a8;border-radius:50%;background:#ff352c80;display:grid;place-items:center;box-shadow:inset 0 0 3cqw red}
+.dangerZone i{font:5cqw 'Segoe UI Symbol';color:#ffdc62;text-shadow:0 0 1cqw #ff2c00;transition:transform .1s}
+.flower{font-size:3.6cqw;text-shadow:0 .25cqw #754120}
+.circuit{position:absolute;inset:6%;border-radius:50%;border:1px solid #ffd1ff;box-shadow:0 0 1cqw #ff79fa,inset 0 0 2cqw #ff79fa;background:#9c4afe2e}
+.circuit:before{content:'';position:absolute;inset:20%;border-radius:50%;border:.2cqw solid #77ebff;box-shadow:0 0 1cqw #15cfff;background:#1a1034}
+.gate{color:#ffec70;font:bold 4cqw Arial;text-shadow:0 0 1cqw orange}
+.lap,.finish{left:50%;top:50%;font:italic 3cqw Impact;color:#fff4ab}
+.alt{position:absolute;width:100%;padding-left:1%;font-weight:800;font-size:1.2cqw;border-bottom:1px dashed #ffffff70;transition:bottom .12s}
+.climb .runner:before{content:'';position:absolute;left:-15%;bottom:0;width:130%;height:22%;background:#fff;border-radius:50%;box-shadow:0 3px #c8dff8}
+.burst{z-index:6;pointer-events:none;font:bold 2cqw Arial;color:#ffef74;text-shadow:0 2px 3px #241022;animation:scoreUp .65s both}
+.meteor .burst{font-size:10cqw}
+.finish{background:#161528ed;padding:1cqw 3cqw;border-radius:14px;z-index:8;max-width:90%;overflow-wrap:anywhere;white-space:normal}
+.leaders{height:12%;display:flex;align-items:center;justify-content:space-evenly;gap:2%;padding:0 2%;font-size:clamp(9px,1.55cqw,30px)}
+.leaders div{display:flex;gap:.7cqw;min-width:0;align-items:center}
+.leaders span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leaders strong,.leaders b{color:#ffd76b;white-space:nowrap}
+@keyframes scoreUp{from{opacity:1}to{translate:0 -4cqw;opacity:0}}
+@media(prefers-reduced-motion:reduce){.burst{animation:none}}
+
+.prizeForm{display:grid;gap:18px}
+.prizeForm input{margin-top:8px}
+.prizeForm small{line-height:1.55}
+.prizeBar,.prizeLine,.result strong{color:var(--gold);overflow-wrap:anywhere;max-width:90%;text-align:center}
+.prizeBar{margin:0 auto;padding:10px 0;font-weight:700}
+.prizeLine{max-width:70%;font-size:min(2vw,3.8vh)}
+.live:has(dialog[open]){cursor:auto}
+.live:has(dialog[open]) button{cursor:pointer}
+.arena.festival+.count{z-index:10}

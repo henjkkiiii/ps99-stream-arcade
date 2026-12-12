@@ -388,10 +388,11 @@ export class Store {
     const chat = this.settings.chat
     const text = String(msg.text || '').trim()
     const lower = text.toLowerCase()
-    const prefix = (chat.prefix || '!join').toLowerCase()
+    const prefix = ['!join','!giveaway',chat.prefix?.trim().toLowerCase()].find(cmd =>
+      cmd && (lower === cmd || (lower.startsWith(cmd) && /\s/.test(lower[cmd.length]))))
     const added = []
 
-    if (lower === prefix || (lower.startsWith(prefix) && /\s/.test(lower[prefix.length]))) {
+    if (prefix) {
       const rest = text.slice(prefix.length).trim()
       const names = rest
         ? rest.split(/[,\s]+/).map((n) => cleanUsername(n)).filter(Boolean).slice(0, 6)
@@ -423,7 +424,7 @@ export class Store {
     if (next.participantsLimit < this.participants.length) {
       next.participantsLimit = this.participants.length
     }
-    if (!['racing','royale','tiles','tournament'].includes(next.selectedGame)) next.selectedGame = 'racing'
+    if (!GAME_ORDER.includes(next.selectedGame)) next.selectedGame = 'racing'
     if (!['mixed', 'classic', 'huge', 'titanic', 'any'].includes(next.petMode)) next.petMode = 'mixed'
     if (!['sim', 'twitch', 'youtube', 'off'].includes(next.chat.platform)) next.chat.platform = 'sim'
     next.variantWeights = {
@@ -473,7 +474,7 @@ export class Store {
     return this.publicSettings('control')
   }
 
-  startGame(type) {
+  startGame(type, prize = '') {
     const engine = Object.hasOwn(engines, type) && engines[type]
     if (!engine) return { ok: false, reason: 'Unknown game.' }
     if (this.participants.length < engine.minPlayers) {
@@ -502,6 +503,7 @@ export class Store {
         startAt,
       })
       state.gameName = engine.name
+      state.prize = String(prize || '').trim().replace(/\s+/g,' ').slice(0,60)
       state.settingsUsed = gameSettings
       this.game = state
       this.lastTick = Date.now()
@@ -539,6 +541,7 @@ export class Store {
       game: game.type,
       gameName: game.gameName,
       at: Date.now(),
+      prize: game.prize,
       playerCount: game.participants?.length || this.participants.length,
       durationMs: Math.max(0, (game.finishedAt || Date.now()) - (game.startAt || Date.now())),
       winner: winner
@@ -634,7 +637,7 @@ export class Store {
       case 'participants.randomize':
         return this.randomizePets()
       case 'game.start':
-        return this.startGame(payload.game)
+        return this.startGame(payload.game, payload.prize)
       case 'game.stop':
         return this.stopGame()
       case 'chat.send': {
