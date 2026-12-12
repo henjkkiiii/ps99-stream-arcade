@@ -417,6 +417,13 @@ app.get('/api/image/:id', async (req, res) => {
     return;
   }
 
+  const bundled = path.join(ROOT_DIR, 'studio', 'data', 'pet-cache', id + '.webp');
+  if (fs.existsSync(bundled)) {
+    res.setHeader('Cache-Control', 'private, max-age=2592000, immutable');
+    res.type('image/webp');
+    fs.createReadStream(bundled).pipe(res);
+    return;
+  }
   const cachedPath = path.join(IMAGE_CACHE_DIR, `${id}.png`);
   if (fs.existsSync(cachedPath)) {
     res.setHeader('Content-Type', 'image/png');

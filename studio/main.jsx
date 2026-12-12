@@ -1,3 +1,4 @@
+import {videoId} from './youtube.js'
 import React,{useEffect,useState,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Art,Scene,Stage,modes} from './stage'
@@ -28,20 +29,48 @@ function Dialog({title,close,children}){
  useEffect(()=>{ref.current.showModal()},[])
  return <dialog ref={ref} onCancel={close} onClick={e=>{if(e.target===ref.current)close()}}><section><header><h2>{title}</h2><button aria-label="Close" onClick={close}><I n="close"/></button></header>{children}</section></dialog>
 }
+function YouTube({s,online,close}){
+ const c=s.settings.chat,cs=s.chatStatus
+ const [error,setError]=useState('')
+ const source=c.platform==='youtube'
+ const [pending,setPending]=useState(false)
+ const [editKey,changeKey]=useState(!c.hasYoutubeApiKey)
+ useEffect(()=>{if(pending&&source&&cs.connected)close()},[cs.connected,pending,source])
+ return <form className="ytForm" onSubmit={e=>{
+  e.preventDefault()
+  const f=new FormData(e.currentTarget), id=videoId(f.get('link')),key=String(f.get('key')||'').trim()
+  if(!id)return setError('Paste a video link from YouTube’s Share button or an 11-character video ID.')
+  if(!key&&!c.hasYoutubeApiKey)return setError('Add a YouTube API key to read live chat.')
+  setError('');setPending(true)
+  send('youtube.connect',{youtubeVideoId:id,...(key?{youtubeApiKey:key}:{})})
+ }}>
+ <label>Livestream link<input autoFocus name="link" defaultValue={c.youtubeVideoId?'https://youtu.be/'+c.youtubeVideoId:''} placeholder="https://youtube.com/live/…" autoComplete="off" required/></label>
+ <small>Open your live video on YouTube and choose Share → Copy link. Live chat needs to be enabled.</small>
+ {editKey?<label>YouTube Data API key<input name="key" type="password" placeholder="Paste your API key" autoComplete="off" required={!c.hasYoutubeApiKey}/><small>For future deployments, set YOUTUBE_API_KEY in Render.</small></label>:<button type="button" onClick={()=>changeKey(true)}>API key saved · Change key</button>}
+ <p>Viewers type <strong>{c.prefix}</strong> in chat to join.</p>
+ {error?<p role="alert">{error}</p>:source&&<p role="status">{cs.connected?'Connected to '+cs.channel:cs.detail}</p>}
+ <button className="primary" disabled={!online}>{source?'Reconnect chat':'Connect live chat'}</button>
+ {source&&<button type="button" onClick={()=>{send('settings.update',{chat:{platform:'off'}});close()}}>Disconnect YouTube</button>}
+ </form>
+}
+
 function Settings({s,close}){
  const a=s.settings,c=a.chat
  const [platform,set]=useState(c.platform)
- const input=(key,label,value,type='text')=><label>{label}<input name={key} type={type} defaultValue={value} required={type!=='password'} maxLength={type==='password'?120:60} autoComplete="off"/></label>
+ const input=(key,label,value,type='text')=><label>{label}<input name={key} type={type} defaultValue={value} required={type!=='password'} maxLength={key==='video'?2048:type==='password'?120:60} autoComplete="off"/></label>
  return <form className="settings" onSubmit={e=>{
  e.preventDefault();const f=Object.fromEntries(new FormData(e.target))
  const chat={platform,prefix:f.prefix.trim()||'!join',autoAddChatters:!!f.auto,addOnMention:!!f.mentions}
  if(f.key)chat.youtubeApiKey=f.key
- if(f.video)chat.youtubeVideoId=f.video.trim()
+ if(platform==='youtube'){
+   chat.youtubeVideoId=videoId(f.video)
+   if(!chat.youtubeVideoId||(!c.hasYoutubeApiKey&&!f.key))return alert('Enter a YouTube livestream link and API key.')
+ }
  if(f.channel)chat.twitchChannel=f.channel.trim()
  send('settings.update',{chat,participantsLimit:+f.limit,petMode:f.pets,broadcast:{showChatTicker:!!f.ticker},gameSettings:{racing:{pace:f.pace}}});close()
  }}>
  <label>Chat source<select value={platform} onChange={e=>set(e.target.value)}><option value="off">Manual entry</option><option value="sim">Simulated chat</option><option value="youtube">YouTube Live</option><option value="twitch">Twitch</option></select></label>
- {platform==='youtube'&&<>{input('video','YouTube video ID',c.youtubeVideoId)}{input('key',c.hasYoutubeApiKey?'API key (leave blank to keep saved key)':'YouTube API key','','password')}<small>Keys are saved locally in the server settings file.</small></>}
+ {platform==='youtube'&&<>{input('video','YouTube link or ID',c.youtubeVideoId)}{input('key',c.hasYoutubeApiKey?'API key (leave blank to keep saved key)':'YouTube API key','','password')}<small>Paste a watch, live or share link.</small></>}
  {platform==='twitch'&&input('channel','Twitch channel',c.twitchChannel)}
  {input('prefix','Join command',c.prefix)}
  <label>Lobby capacity<input type="number" name="limit" min={Math.max(2,s.participants.length)} max="100" defaultValue={a.participantsLimit} required/></label>
@@ -80,24 +109,25 @@ function App({obsToken}){
  if(live)return <div className="live"><header><Logo/><div className="spacer"/><strong>{!online?status:manual?'Host entry':!cs.connected?'Chat offline':(cs.platform==='sim'?'Demo • ':'')+'Type '+a.chat.prefix+' to play'}</strong></header>{g?<Stage s={s}/>:poster}
  <footer><b>{n} / {a.participantsLimit} players</b><div>{ps.slice(-10).map(p=><Art key={p.id} pet={p.pet}/>)}</div>{a.broadcast.showChatTicker&&s.chatMessages.length>0&&<span>{s.chatMessages.at(-1).username} · {s.chatMessages.at(-1).text}</span>}</footer></div>
  return <><nav><header><Logo/><div className="spacer"/><button title="Round history" onClick={()=>open('History')}><I n="history"/></button><button title="Settings" onClick={()=>open('Settings')}><I n="sliders"/></button><a href="/live" target="_blank" rel="noopener">Broadcast view <I n="open"/></a></header></nav>
- <main><section className="dashboard">
+ <main><button className="mobileYT" onClick={()=>open('YouTube Live')}>{cs.platform==='youtube'&&cs.connected?'YouTube connected':'Connect YouTube'} ›</button><section className="dashboard">
  <div className="panel preview">{g?<Stage s={s}/>:poster}
  <div className="controls"><div><b><i className={online?'dot':'dot off'}/>{busy?'Round in progress':g?'Round complete':n<2?'Waiting for players':n>max?'Too many players':'Ready to play'}</b><small>{busy?g.participants.length+' playing · New joins enter next round':g?'Return to lobby to change games':n<2?'Add '+(2-n)+' more to start':n>max?'This game supports '+max+' players':n+' players in the lobby'}</small></div>
  <button title={sound.current?'Mute victory sound':'Enable victory sound'} onClick={()=>{audio??=new AudioContext();audio.resume();send('settings.update',{broadcast:{sound:!sound.current}})}}><I n={sound.current?'sound':'mute'}/></button>
  {g&&<button className={busy?'danger':''} disabled={!online} onClick={()=>busy?open('Stop round'):send('game.stop')}>{busy?'Stop round':'Lobby'}</button>}
  {!busy&&<button disabled={!online||n<2||n>max} className="primary" onClick={()=>{audio??=new AudioContext();audio.resume();send('game.start',{game:mode})}}><I n="play"/>{g?'Play again':'Start round'}</button>}</div></div>
  <header className="choose"><h2>Choose a game</h2><small>{g?'Return to lobby to switch':'4 games'}</small></header>
- <div className="games">{Object.entries(modes).map(([k,[title,,cap,id]])=><button key={k} aria-pressed={k===mode} disabled={!!g||!online} onClick={()=>send('settings.update',{selectedGame:k})}><div><Scene mode={k} small/><Art id={id}/>{mode===k&&<b>✓</b>}</div><strong>{title}</strong><small>2–{cap} players</small></button>)}</div>
+ <div className="games">{Object.entries(modes).map(([k,[title,,cap,id]])=><button key={k} aria-pressed={k===mode} disabled={!!g||!online} onClick={()=>send('settings.update',{selectedGame:k})}><div><Scene mode={k} small/>{mode===k&&<b>✓</b>}</div><strong>{title}</strong><small>2–{cap} players</small></button>)}</div>
  </section>
  <aside className="panel"><header>{['Players','Chat'].map((t,i)=><button key={t} aria-pressed={chat===!!i} onClick={()=>tab(!!i)}>{t}{!i&&<small>{n}/{a.participantsLimit}</small>}</button>)}<div className="spacer"/><button title="Shuffle pets" disabled={!n||!!busy||!online} onClick={()=>send('participants.randomize')}><I n="shuffle"/></button></header>
- <button className="source" onClick={()=>open('Settings')}><i className={'dot '+(!online||(!manual&&!cs.connected)?'off':'')}/><span>{status}</span><b>Configure</b></button>
+ <button className="ytConnect" onClick={()=>open('YouTube Live')}><svg width="26" height="19" viewBox="0 0 26 19"><rect width="26" height="19" rx="5" fill="#ff2136"/><path d="M10 5L18 9.5 10 14Z" fill="white"/></svg><span>{cs.platform==='youtube'?(cs.connected?'YouTube connected':'Check YouTube connection'):'Connect YouTube'}<small>{cs.platform==='youtube'?cs.connected?cs.channel:cs.detail:'Paste your livestream link'}</small></span><b>›</b></button>
+ <button className="source" onClick={()=>open('Settings')}><i className={'dot '+(!online||(!manual&&!cs.connected)?'off':'')}/><span>{cs.platform==='youtube'&&online?'Join command · '+a.chat.prefix:status}</span><b>Configure</b></button>
  {!chat&&<form className="add" onSubmit={e=>{e.preventDefault();send('participant.add',{username:e.target.user.value});e.target.reset()}}><input name="user" aria-label="Player name" placeholder="Enter username" minLength={2} maxLength={25} required/><button title="Add player" disabled={!online||n>=a.participantsLimit}><I n="plus"/></button></form>}
  <div className="list">{chat?s.chatMessages.slice().reverse().map(m=><p key={m.id}><strong>{m.username}</strong> {m.text}</p>):ps.map((p,i)=><div className="player" key={p.id}><small>{String(i+1).padStart(2,'0')}</small><button title="Change pet" disabled={!!busy||!online} onClick={()=>open(p)}><Art pet={p.pet}/><span>{p.username}<small>{p.pet.name}</small></span></button>{!!p.wins&&<b>★ {p.wins}</b>}<button disabled={!!busy||!online} title={'Remove '+p.username} onClick={()=>send('participant.remove',{id:p.id})}><I n="close"/></button></div>)}
  {(chat?!s.chatMessages.length:!n)&&<div className="empty"><Art id="14968224483"/><h3>{chat?'No messages yet':'Your lobby is empty'}</h3><small>{chat?'Incoming chat will appear here.':'Add players above or connect chat.'}</small>{!chat&&<button disabled={!online} onClick={()=>['Nova','Pixel','Mochi','Kiwi','Cosmo','Sunny'].slice(0,a.participantsLimit).forEach(username=>send('participant.add',{username}))}>Add demo players</button>}</div>}</div>
  <footer><small>{chat?'Newest first':'Click a player to swap pets'}</small>{!chat&&<button disabled={!n||!!busy||!online} onClick={()=>open('Clear lobby')}>Clear all</button>}</footer></aside></main>
  <div className="tools"><button onClick={async()=>{try{await navigator.clipboard.writeText(location.origin+'/live?token='+encodeURIComponent(obsToken));notify('Private OBS link copied')}catch{notify('Clipboard unavailable')}}}>Copy private OBS link</button><button onClick={async()=>{await fetch('/api/auth/logout',{method:'POST'});location.reload()}}>Sign out</button></div>
  <div className="credits">Unofficial fan project · Pet Simulator 99 artwork © BIG Games</div>
- {modal&&<Dialog title={modal.id?'Choose a pet for '+modal.username:modal} close={close}>{modal.id?<Picker p={modal} close={close}/>:modal==='Settings'?<Settings s={s} close={close}/>:modal==='History'?s.history.length?s.history.map(h=><div className="record" key={h.id}>{h.winner&&<Art pet={h.winner.pet}/>}<div>{h.winner?.username||'No winner'}<small>{h.gameName} · {h.playerCount} players · {new Date(h.at).toLocaleString()}</small></div></div>):<p>No completed rounds yet.</p>:<><p>{busy?'Stop without recording a winner?':'Remove everyone from this lobby?'}</p><button className="danger" onClick={()=>{send(modal==='Stop round'?'game.stop':'participants.clear');close()}}>{modal}</button></>}</Dialog>}
+ {modal&&<Dialog title={modal.id?'Choose a pet for '+modal.username:modal} close={close}>{modal.id?<Picker p={modal} close={close}/>:modal==='YouTube Live'?<YouTube s={s} online={online} close={close}/>:modal==='Settings'?<Settings s={s} close={close}/>:modal==='History'?s.history.length?s.history.map(h=><div className="record" key={h.id}>{h.winner&&<Art pet={h.winner.pet}/>}<div>{h.winner?.username||'No winner'}<small>{h.gameName} · {h.playerCount} players · {new Date(h.at).toLocaleString()}</small></div></div>):<p>No completed rounds yet.</p>:<><p>{busy?'Stop without recording a winner?':'Remove everyone from this lobby?'}</p><button className="danger" onClick={()=>{send(modal==='Stop round'?'game.stop':'participants.clear');close()}}>{modal}</button></>}</Dialog>}
  {(error||!online)&&<div className="toast" role="alert">{online?error:'Reconnecting…'}</div>}</>
 }
 function Gate(){
@@ -116,4 +146,5 @@ function Gate(){
  return <div className="login"><form onSubmit={login} className="panel"><Logo/><small>STREAMER ACCESS</small>{access?<><label>Streamer password<input autoComplete="current-password" name="password" type="password" required/></label><button className="primary">Open studio</button></>:<span>Connecting…</span>}{error&&<p role="alert">{error}</p>}</form></div>
 }
 createRoot(document.getElementById('root')).render(<Gate/>)
+
 

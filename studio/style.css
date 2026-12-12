@@ -204,3 +204,54 @@ h1.tournament,h1.tiles{font-size:6.9cqw}
 .login small{letter-spacing:2px;font:600 12px monospace}
 .tools{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin:20px auto 0}
 .tools button,.tools a{font-size:13px;font-weight:500;background:#201e2b}
+
+.ytConnect{background:#38232e;border:1px solid #6f3543;margin:14px 18px 0;padding:10px 12px;text-align:left;justify-content:flex-start;font-size:14px}
+.ytConnect span{flex:1;min-width:0}
+.ytConnect small{margin-top:3px;color:#edcdd4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.ytConnect b{font-size:23px}
+.ytConnect:hover:enabled{background:#53283a}
+.source{margin-top:8px;padding:8px 12px}
+.ytForm{display:grid;gap:14px}
+.ytForm input,.ytForm label small{margin-top:8px}
+.ytForm small{line-height:1.55}
+.ytForm strong{color:var(--gold)}
+.ytForm [role=alert]{color:#ffb4ba}
+.ytForm p{overflow-wrap:anywhere}
+.scene.royale{background:linear-gradient(160deg,#180e41,#6e31ca 50%,#fa82ff)}
+.scene.tiles{background:linear-gradient(150deg,#051738,#096595,#38ddea)}
+.scene.tournament{background:linear-gradient(120deg,#0d305f,#0a9ca9)}
+.scene svg.world{filter:none}
+.cast{position:absolute;inset:0;pointer-events:none}
+.cast .mainPet{z-index:2}
+.cast .side{z-index:1}
+.cast .spark{z-index:3}
+.cast em{position:absolute;z-index:4;font:italic 6cqw Impact;color:#ffdf62;top:40%;left:71%;transform:translateX(-50%) rotate(-7deg);-webkit-text-stroke:.25cqw #35152e;text-shadow:0 .45cqw #35152e}
+.tournament .cast .mainPet{width:24%;height:62%;top:19%;right:31%}
+.tournament .cast .side{width:24%;height:62%;top:19%;right:2%}
+.royale .cast .mainPet,.tiles .cast .mainPet{width:30%;top:9%;right:19%;height:68%}
+.royale .cast .side,.tiles .cast .side{top:26%;right:4%;height:48%}
+.checker,.speed{position:absolute;transform:rotate(-12deg)}
+.checker{width:46%;height:13%;right:-6%;bottom:8%;background:repeating-conic-gradient(#fff5de 0 25%,#20162e 0 50%) 0 0/3cqw 3cqw;opacity:.85}
+.speed{top:53%;left:42%;width:32%;height:5%;border-top:3px solid #fffbd9;border-bottom:1px solid #fffbd9;box-shadow:0 12px 0 -5px #fffbd9;opacity:.78}
+.games button>div{container-type:inline-size}
+.games .scene svg{transform:translateX(-40%) scaleX(1.8);transform-origin:left}
+.games .scene .world{transform:translateX(-74%) scaleX(1.8)}
+.games .cast .pet{position:absolute;filter:drop-shadow(0 6px 3px #160e3855)}
+.games .cast .mainPet{top:10%;right:40%;width:49%;height:79%}
+.games .cast .side{top:22%;right:7%;width:38%;height:61%;transform:rotate(12deg)}
+.games .cast em{left:52%;top:39%;font-size:13cqw;-webkit-text-stroke:.6cqw #331331}
+.games .tournament .cast .mainPet{right:52%;width:41%}
+.games .cast .spark{font-size:9cqw;left:8%;top:9%}
+.games .cast .second{left:82%;top:72%}
+.games .cast .checker{width:112%;background-size:8cqw 8cqw}
+.games .cast .speed{left:0}
+.games button>div>b{z-index:5}
+.games .scene .shade{background:linear-gradient(0deg,#180f4066,transparent 50%)}
+@media(min-width:981px){.list .empty{min-height:220px}.empty img{width:80px}}
+@media(max-width:640px){.tournament .cast .mainPet{right:28%;width:22%}.cast em{left:74%}.copy h1.tournament{font-size:6.4cqw}}
+@media(prefers-reduced-motion:no-preference){.cast .side{animation:drift 4.5s ease-in-out infinite}.tiles .cast .mainPet{animation:hop 2.8s ease-in-out infinite}.cast .spark{animation:twinkle 2.3s ease-in-out infinite alternate}.cast .second{animation-delay:-1s}}
+@keyframes drift{50%{translate:2% -5%}}
+@keyframes hop{0%,60%,100%{translate:0 0}80%{translate:0 -10%}}
+@keyframes twinkle{to{opacity:.45;scale:.76}}
+
+.mobileYT{display:none}@media(max-width:980px){.mobileYT{display:flex;background:#53283a;border:1px solid #914259}.ytConnect{display:none}}

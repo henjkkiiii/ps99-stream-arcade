@@ -1,3 +1,4 @@
+import {videoId} from './youtube.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -604,6 +605,15 @@ export class Store {
       return { ok: false, reason: 'Finish the round before editing players.' }
     }
     switch (cmd) {
+      case 'youtube.connect': {
+        const id = videoId(payload.youtubeVideoId)
+        if (!id) return {ok:false,reason:'Invalid YouTube video link.'}
+        const key = String(payload.youtubeApiKey || '').trim()
+        if (!key && !this.settings.chat.youtubeApiKey && !process.env.YOUTUBE_API_KEY) return {ok:false,reason:'YouTube API key required.'}
+        this.chat.stopConnections()
+        this.mergeSettings({chat:{platform:'youtube', youtubeVideoId:id,...(key?{youtubeApiKey:key}:{})}})
+        return {ok:true}
+      }
       case 'settings.update':
         return { ok: true, settings: this.mergeSettings(payload) }
       case 'participant.add': {

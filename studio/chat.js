@@ -71,7 +71,7 @@ export class ChatHub {
     const previous = this.settings
     this.settings = chat
     const platform = chat.platform || 'sim'
-    const changed =
+    const changed = this.stopped ||
       previous.platform !== platform ||
       previous.twitchChannel !== chat.twitchChannel ||
       previous.youtubeVideoId !== chat.youtubeVideoId ||
@@ -90,6 +90,7 @@ export class ChatHub {
   }
 
   stopConnections() {
+    this.generation = (this.generation || 0) + 1
     this.stopped = true
     if (this.simTimer) clearTimeout(this.simTimer)
     this.simTimer = null
@@ -249,6 +250,7 @@ export class ChatHub {
   }
 
   async resolveYoutube(videoId, key) {
+    const generation = this.generation
     try {
       this.emitStatus({
         platform: 'youtube',
@@ -260,8 +262,9 @@ export class ChatHub {
       url.searchParams.set('part', 'liveStreamingDetails,snippet')
       url.searchParams.set('id', videoId)
       url.searchParams.set('key', key)
-      const res = await fetch(url)
+      const res = await fetch(url,{signal:AbortSignal.timeout(12000)})
       const json = await res.json()
+      if (generation !== this.generation) return
       if (!res.ok) throw new Error(json?.error?.message || `YouTube HTTP ${res.status}`)
       const item = json.items?.[0]
       if (!item) throw new Error('Video not found.')
@@ -276,6 +279,7 @@ export class ChatHub {
       })
       this.pollYoutube()
     } catch (err) {
+      if (generation !== this.generation) return
       this.emitStatus({
         platform: 'youtube',
         connected: false,
@@ -303,6 +307,7 @@ export class ChatHub {
       const res = await fetch(url, { signal: controller.signal })
       const json = await res.json()
       if (!res.ok) throw new Error(json?.error?.message || `YouTube HTTP ${res.status}`)
+      if (controller.signal.aborted) return
       for (const item of json.items || []) {
         if (this.youtubeSeen.has(item.id)) continue
         this.youtubeSeen.add(item.id)
@@ -320,7 +325,7 @@ export class ChatHub {
         delay = 12000
       }
     }
-    if (!this.stopped) this.youtubeTimer = setTimeout(() => this.pollYoutube(), delay)
+    if (!this.stopped && !controller.signal.aborted) this.youtubeTimer = setTimeout(() => this.pollYoutube(), delay)
   }
 
   testMessage(username, text) {
