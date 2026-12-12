@@ -228,6 +228,7 @@ export class ChatHub {
   startYoutube() {
     const key = String(this.settings.youtubeApiKey || '').trim()
     const videoId = String(this.settings.youtubeVideoId || '').trim()
+    this.chatStartedAt = Date.now() - 1500
     this.youtubeKey = key
     this.youtubeVideoId = videoId
     if (!key || !videoId) {
@@ -311,6 +312,7 @@ export class ChatHub {
       for (const item of json.items || []) {
         if (this.youtubeSeen.has(item.id)) continue
         this.youtubeSeen.add(item.id)
+        if (Date.parse(item.snippet?.publishedAt) < this.chatStartedAt) continue
         if (item.snippet?.type === 'textMessageEvent' && item.snippet.displayMessage) {
           this.emit(item.authorDetails?.displayName || 'viewer', item.snippet.displayMessage, 'youtube')
         }

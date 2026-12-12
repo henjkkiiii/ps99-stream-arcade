@@ -17,12 +17,12 @@ function wander(p,t,dt){
 }
 const games={
  meteor:{
-  name:'Meteor Dodge',duration:36,
+  name:'Meteor Dodge',duration:21,
   step(g,t,dt){
    const alive=g.units.filter(p=>p.alive)
    if(t>=g.next){
     const targets=shuffle(alive).slice(0,Math.ceil(alive.length*.18))
-    for(const p of targets)g.items.push({id:++g.seq,x:p.x,y:p.y,r:rand(5,8)+t*.24,at:t+1.15})
+    for(const p of targets)g.items.push({id:++g.seq,x:p.x,y:p.y,r:rand(5,8)+t*.43,at:t+1.15})
     g.next=t+Math.max(.8,2-t*.035)
    }
    for(const p of alive){
@@ -44,10 +44,10 @@ const games={
   }
  },
  honey:{
-  name:'Honey Hunt',duration:32,
+  name:'Honey Hunt',duration:19,
   step(g,t,dt){
    while(g.items.length<Math.max(6,Math.ceil(g.units.length*.42))){
-    g.items.push({...point(),id:++g.seq,value:Math.random()<.14?3:1})
+    g.items.push({...point(),id:++g.seq,value:t>=14||Math.random()<.14?3:1})
    }
    for(const p of shuffle(g.units)){
     if(!g.items.length)break
@@ -62,14 +62,14 @@ const games={
   }
  },
  climb:{
-  name:'Cloud Hop',duration:33,
+  name:'Cloud Hop',duration:20,
   step(g,t){
    for(const p of g.units){
     if(t>=p.land){
      p.score=p.to
      p.launch=t;p.land=t+rand(.8,1.36)
-     p.to=p.score+pick([1,1,1,2,2,3])
-     if(p.to-p.score===3)burst(g,p,'BOOST')
+     p.to=p.score+pick(t>=14?[2,3,3,4]:[1,1,1,2,2,3])
+     if(p.to-p.score>=3)burst(g,p,'BOOST')
     }
     const u=(t-p.launch)/(p.land-p.launch)
     p.height=p.score+(p.to-p.score)*u+Math.sin(u*Math.PI)*1.75
@@ -83,10 +83,10 @@ const games={
   }
  },
  crown:{
-  name:'Crown Chase',duration:35,
+  name:'Crown Chase',duration:21,
   step(g,t,dt){
    const king=g.units[g.king]
-   king.score+=dt
+   king.score+=dt*(t>=16?2:1)
    if(t>=king.turn){king.target=point();king.turn=t+1.2}
    aim(king,king.target,16,dt)
    for(const p of g.units)if(p!==king){
@@ -109,11 +109,11 @@ const games={
   }
  },
  orbit:{
-  name:'Orbit Dash',duration:45,
+  name:'Orbit Dash',duration:27,
   step(g,t,dt){
    for(const p of g.units){
     if(t>=p.turn){
-     p.speed=rand(.075,.118);p.turn=t+rand(.6,1.7)
+     p.speed=rand(.14,.20);p.turn=t+rand(.6,1.7)
      p.radius=rand(.58,1)
     }
     const last=p.score
@@ -122,22 +122,22 @@ const games={
     p.ring+=(p.radius-p.ring)*Math.min(1,dt*4)
     p.x=50+43*p.ring*Math.cos(angle);p.y=25+21*p.ring*Math.sin(angle)
     if(Math.floor(last*4)!==Math.floor(p.score*4)&&Math.abs(p.ring-.82)<.055){
-     p.boost=t+.7;burst(g,p,'»')
+     p.boost=t+1.15;burst(g,p,'»')
     }
    }
    return g.units.some(p=>p.score>=4)
   }
  },
  colors:{
-  name:'Color Rush',duration:36,
+  name:'Color Rush',duration:21,
   step(g,t,dt){
    if(t>=g.next){
     g.round++;g.color=pick([0,1,2,3].filter(c=>c!==g.color))
-    g.next=t+3;g.check=t+2.35;g.scored=false
+    g.next=t+(t>=12?2.2:3);g.check=t+(t>=12?1.75:2.35);g.scored=false
     for(const p of g.units){
      const choice=Math.random()<.76?g.color:pick([0,1,2,3])
      p.target={x:rand(6,44)+choice%2*50,y:rand(5,20)+Math.floor(choice/2)*25}
-     p.delay=t+rand(.05,.7);p.speed=rand(30,58)
+     p.delay=t+rand(.05,.7);p.speed=t>=12?rand(48,78):rand(30,58)
     }
    }
    for(const p of g.units)if(t>p.delay&&!g.scored)aim(p,p.target,p.speed,dt)

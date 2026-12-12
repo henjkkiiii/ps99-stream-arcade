@@ -93,7 +93,22 @@ function App(){
  function start(){
  socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/studio-ws?role='+(live?'live':'control')+(live?location.search.replace('?','&'):''))
  socket.onmessage=e=>{const r=JSON.parse(e.data)
- if(r.state){update(r.state);connect(true)}
+ if(!live&&r.type==='streamBackup')try{
+  if(r.blob)localStorage.setItem('steven.streamBackup',r.blob)
+  else localStorage.removeItem('steven.streamBackup')
+ }catch{}
+ if(r.state){
+  update(r.state);connect(true)
+  if(!live)try{
+   const chat=r.state.settings.chat
+   if(r.type==='hello'&&r.state.freshSession&&chat.platform==='off'){
+    const saved=localStorage.getItem('steven.lastStream')
+    if(videoId(saved))send('youtube.resume',{youtubeVideoId:saved,blob:localStorage.getItem('steven.streamBackup')})
+   }else if(chat.platform==='youtube'&&chat.youtubeVideoId){
+    if(localStorage.getItem('steven.lastStream')!==chat.youtubeVideoId)localStorage.setItem('steven.lastStream',chat.youtubeVideoId)
+   }else if(!r.state.freshSession)localStorage.removeItem('steven.lastStream')
+  }catch{}
+ }
  if(r.ok===false)notify(({duplicate:'Already in the lobby.',full:'The lobby is full.'})[r.reason]||r.reason)
  if(r.name==='winner'&&r.payload.winner&&sound.current)chime()}
  socket.onclose=()=>{connect(false);if(!stopped)retry=setTimeout(start,1300)}
@@ -119,17 +134,20 @@ function App(){
   <small>Shown on stream and saved in history. You hand out the prize. Leave blank for a practice round.</small>
   <button className="primary" disabled={!online||n<2||!!busy}><I n="play"/>Start {name}</button>
  </form></Dialog>
+ const competing=new Set(g?.participants.map(p=>p.pid))
+ const waiting=busy?ps.filter(p=>!competing.has(p.id)).length:0
+ const roster=busy?g.participants.length+' playing'+(waiting?' · '+waiting+' next round':'') : n+' / '+a.participantsLimit+' players'
  const poster=<div className="poster"><Scene mode={mode}/><div className="copy"><b><I n="flag"/>{live||full?'UP NEXT':'SELECTED GAME'}</b><h1 className={mode}>{name}</h1><p>{desc}</p><small><I n="people"/> 2–{max} players</small></div></div>
  const status=!online?'Reconnecting…':manual?'Manual lobby':cs.connected?(cs.platform==='sim'?'Simulated chat':cs.platform+' connected'):cs.detail
  if(live||full)return <div className="live">{prompt}{full&&!prompt&&<ScreenTools {...{exit,g,mode,modes,n,online,play,send}}/>}<header><Logo/><div className="spacer"/><strong>{!online?status:manual?'Host entry':!cs.connected?'Chat offline':(cs.platform==='sim'?'Demo • ':'')+'Type !join or !giveaway'}</strong></header>{g?<Stage s={s}/>:poster}
- <footer><b>{n} / {a.participantsLimit} players</b>{g?.prize?<strong className="prizeLine">★ {g.prize}</strong>:<div>{ps.slice(-10).map(p=><Art key={p.id} pet={p.pet}/>)}</div>}{!g?.prize&&a.broadcast.showChatTicker&&s.chatMessages.length>0&&<span>{s.chatMessages.at(-1).username} · {s.chatMessages.at(-1).text}</span>}</footer></div>
+ <footer><b>{roster}</b>{g?.prize?<strong className="prizeLine">★ {g.prize}</strong>:<div>{ps.slice(-10).map(p=><Art key={p.id} pet={p.pet}/>)}</div>}{!g?.prize&&a.broadcast.showChatTicker&&s.chatMessages.length>0&&<span>{s.chatMessages.at(-1).username} · {s.chatMessages.at(-1).text}</span>}</footer></div>
  return <><nav><header><Logo/><div className="spacer"/><button title="Round history" onClick={()=>open('History')}><I n="history"/></button><button title="Settings" onClick={()=>open('Settings')}><I n="sliders"/></button><button className="fullBtn" onClick={enter} title="Fullscreen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg><span>Fullscreen</span></button></header></nav>
  <main><button className="mobileYT" onClick={()=>open('YouTube Live')}>{cs.platform==='youtube'&&cs.connected?'YouTube connected':'Connect YouTube'} ›</button><section className="dashboard">
  <div className="panel preview">{g?<Stage s={s}/>:poster}
- {g?.prize&&<div className="prizeBar">★ Prize · {g.prize}</div>}<div className="controls"><div><b><i className={online?'dot':'dot off'}/>{busy?'Round in progress':g?'Round complete':n<2?'Waiting for players':n>max?'Too many players':'Ready to play'}</b><small>{busy?g.participants.length+' playing · New joins enter next round':g?'Return to lobby to change games':n<2?'Add '+(2-n)+' more to start':n>max?'This game supports '+max+' players':n+' players in the lobby'}</small></div>
+ {g?.prize&&<div className="prizeBar">★ Prize · {g.prize}</div>}<div className="controls"><div><b><i className={online?'dot':'dot off'}/>{busy?'Round in progress':g?'Round complete':n<2?'Waiting for players':n>max?'Too many players':'Ready to play'}</b><small>{busy?roster:g?n+' queued · Previous entries cleared':n<2?'Add '+(2-n)+' more to start':n>max?'This game supports '+max+' players':n+' players in the lobby'}</small></div>
  <button title={sound.current?'Mute victory sound':'Enable victory sound'} onClick={()=>{audio??=new AudioContext();audio.resume();send('settings.update',{broadcast:{sound:!sound.current}})}}><I n={sound.current?'sound':'mute'}/></button>
  {g&&<button className={busy?'danger':''} disabled={!online} onClick={()=>busy?open('Stop round'):send('game.stop')}>{busy?'Stop round':'Lobby'}</button>}
- {!busy&&<button disabled={!online||n<2||n>max} className="primary" onClick={play}><I n="play"/>{g?'Play again':'Start round'}</button>}</div></div>
+ {!busy&&<button disabled={!online||n<2||n>max} className="primary" onClick={play}><I n="play"/>{g?'Next round':'Start round'}</button>}</div></div>
  <header className="choose"><h2>Choose a game</h2><small>{g?'Return to lobby to switch':Object.keys(modes).length+' games'}</small></header>
  <div className="games">{Object.entries(modes).map(([k,[title,,cap,id]])=><button key={k} aria-pressed={k===mode} disabled={!!g||!online} onClick={()=>send('settings.update',{selectedGame:k})}><div><Scene mode={k} small/>{mode===k&&<b>✓</b>}</div><strong>{title}</strong><small>2–{cap} players</small></button>)}</div>
  </section>
@@ -137,10 +155,10 @@ function App(){
  <button className="ytConnect" onClick={()=>open('YouTube Live')}><svg width="26" height="19" viewBox="0 0 26 19"><rect width="26" height="19" rx="5" fill="#ff2136"/><path d="M10 5L18 9.5 10 14Z" fill="white"/></svg><span>{cs.platform==='youtube'?(cs.connected?'YouTube connected':'Check YouTube connection'):'Connect YouTube'}<small>{cs.platform==='youtube'?cs.connected?cs.channel:cs.detail:'Paste your livestream link'}</small></span><b>›</b></button>
  <button className="source" onClick={()=>open('Settings')}><i className={'dot '+(!online||(!manual&&!cs.connected)?'off':'')}/><span>{cs.platform==='youtube'&&online?'!join or !giveaway':status}</span><b>Configure</b></button>
  {!chat&&<form className="add" onSubmit={e=>{e.preventDefault();send('participant.add',{username:e.target.user.value});e.target.reset()}}><input name="user" aria-label="Player name" placeholder="Enter username" minLength={2} maxLength={25} required/><button title="Add player" disabled={!online||n>=a.participantsLimit}><I n="plus"/></button></form>}
- <div className="list">{chat?s.chatMessages.slice().reverse().map(m=><p key={m.id}><strong>{m.username}</strong> {m.text}</p>):ps.map((p,i)=><div className="player" key={p.id}><small>{String(i+1).padStart(2,'0')}</small><button title="Change pet" disabled={!!busy||!online} onClick={()=>open(p)}><Art pet={p.pet}/><span>{p.username}<small>{p.pet.name}</small></span></button>{!!p.wins&&<b>★ {p.wins}</b>}<button disabled={!!busy||!online} title={'Remove '+p.username} onClick={()=>send('participant.remove',{id:p.id})}><I n="close"/></button></div>)}
+ <div className="list">{chat?s.chatMessages.slice().reverse().map(m=><p key={m.id}><strong>{m.username}</strong> {m.text}</p>):ps.map((p,i)=><div className="player" key={p.id}><small>{String(i+1).padStart(2,'0')}</small><button title="Change pet" disabled={!!busy||!online} onClick={()=>open(p)}><Art pet={p.pet}/><span>{p.username}<small>{busy&&!competing.has(p.id)?'Next round · ':''}{p.pet.name}</small></span></button>{!!p.wins&&<b>★ {p.wins}</b>}<button disabled={!!busy||!online} title={'Remove '+p.username} onClick={()=>send('participant.remove',{id:p.id})}><I n="close"/></button></div>)}
  {(chat?!s.chatMessages.length:!n)&&<div className="empty"><Art id="14968224483"/><h3>{chat?'No messages yet':'Your lobby is empty'}</h3><small>{chat?'Incoming chat will appear here.':'Add players above or connect chat.'}</small>{!chat&&<button disabled={!online} onClick={()=>['Nova','Pixel','Mochi','Kiwi','Cosmo','Sunny'].slice(0,a.participantsLimit).forEach(username=>send('participant.add',{username}))}>Add demo players</button>}</div>}</div>
  <footer><small>{chat?'Newest first':'Click a player to swap pets'}</small>{!chat&&<button disabled={!n||!!busy||!online} onClick={()=>open('Clear lobby')}>Clear all</button>}</footer></aside></main>
- <div className="tools"><button onClick={async()=>{await fetch('/api/auth/logout',{method:'POST'});location.reload()}}>Sign out</button></div>
+ <div className="tools"><button onClick={async()=>{localStorage.removeItem('steven.streamBackup');localStorage.removeItem('steven.lastStream');await fetch('/api/auth/logout',{method:'POST'});location.reload()}}>Sign out</button></div>
  <div className="credits">Unofficial fan project · Pet Simulator 99 artwork © BIG Games</div>
  {prompt||modal&&<Dialog title={modal.id?'Choose a pet for '+modal.username:modal} close={close}>{modal.id?<Picker p={modal} close={close}/>:modal==='YouTube Live'?<YouTube s={s} online={online} close={close}/>:modal==='Settings'?<Settings s={s} close={close}/>:modal==='History'?s.history.length?s.history.map(h=><div className="record" key={h.id}>{h.winner&&<Art pet={h.winner.pet}/>}<div>{h.winner?.username||'No winner'}<small>{h.prize&&('★ '+h.prize+' · ')}{h.gameName} · {h.playerCount} players · {new Date(h.at).toLocaleString()}</small></div></div>):<p>No completed rounds yet.</p>:<><p>{busy?'Stop without recording a winner?':'Remove everyone from this lobby?'}</p><button className="danger" onClick={()=>{send(modal==='Stop round'?'game.stop':'participants.clear');close()}}>{modal}</button></>}</Dialog>}
  {(error||!online)&&<div className="toast" role="alert">{online?error:'Reconnecting…'}</div>}</>

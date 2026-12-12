@@ -92,6 +92,7 @@ export class Store {
   constructor() {
     const stored = readJson(SETTINGS_FILE, {})
     this.settings = deepMerge(DEFAULT_SETTINGS, stored)
+    this.freshSession = !fs.existsSync(SETTINGS_FILE)
     if (!stored.capacityVersion && this.settings.participantsLimit === 24) this.settings.participantsLimit = 100
     this.settings.capacityVersion = 2
     this.settings.variantWeights = {
@@ -179,6 +180,7 @@ export class Store {
     return {
       serverNow: now,
       revision: this.revision,
+      freshSession: this.freshSession,
       settings: this.publicSettings(role),
       participants: this.participants,
       game: this.game?.type === 'tournament' && !this.game.done ? {
@@ -302,6 +304,14 @@ export class Store {
       wins: 0,
     }
     this.participants.push(participant)
+    const pending = this.game
+    if (pending && !pending.done && Date.now() < pending.startAt) {
+      // Rebuild the draw before play starts, retaining the original countdown and prize.
+      const round = engines[pending.type].create({
+        participants: [...this.participants], settings: pending.settingsUsed, startAt: pending.startAt
+      })
+      this.game = { ...round, prize: pending.prize, gameName: pending.gameName, settingsUsed: pending.settingsUsed }
+    }
     this.recentJoins.push({ username: display, pet, color: participant.color, source, at: Date.now() })
     if (this.recentJoins.length > 30) this.recentJoins = this.recentJoins.slice(-30)
     this.bump()
@@ -467,6 +477,7 @@ export class Store {
       next.gameSettings[key] = merged
     }
 
+    this.freshSession = false
     this.settings = next
     this.chat.configure({ ...this.settings.chat, youtubeApiKey: this.settings.chat.youtubeApiKey || process.env.YOUTUBE_API_KEY })
     this.bump()
@@ -489,7 +500,7 @@ export class Store {
     if (this.game && !this.game.done) {
       return { ok: false, reason: 'A game is already running. Stop it first.' }
     }
-    const startAt = Date.now() + 3600
+    const startAt = Date.now() + 3000
     const gameSettings = {
       ...engines[type].defaults,
       ...(this.settings.gameSettings[type] || {}),
@@ -556,7 +567,14 @@ export class Store {
     this.history.unshift(entry)
     this.history = this.history.slice(0, 100)
     this.lastWinner = entry
-    this.persistSoon()
+    // A round consumes only its locked roster. Keep later arrivals and the chat session.
+    if (winner) {
+      const played = new Set(game.participants.map(p=>p.pid))
+      this.participants = this.participants.filter(p=>!played.has(p.id))
+      const names = new Set(this.participants.map(p=>p.username))
+      this.recentJoins = this.recentJoins.filter(j=>names.has(j.username))
+      this.flush()
+    } else this.persistSoon()
     this.bump()
     this.broadcastEvent('winner', {
       game: game.type,
@@ -608,6 +626,11 @@ export class Store {
       return { ok: false, reason: 'Finish the round before editing players.' }
     }
     switch (cmd) {
+      case 'youtube.resume':
+        if (!this.freshSession || this.settings.chat.platform !== 'off') return {ok:true}
+        if (!videoId(payload.youtubeVideoId)) return {ok:false,reason:'Invalid saved stream.'}
+        this.mergeSettings({chat:{platform:'youtube', youtubeVideoId:videoId(payload.youtubeVideoId),youtubeApiKey:payload.youtubeApiKey||''}})
+        return {ok:true}
       case 'youtube.connect': {
         const id = videoId(payload.youtubeVideoId)
         if (!id) return {ok:false,reason:'Invalid YouTube video link.'}

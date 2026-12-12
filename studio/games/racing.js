@@ -12,7 +12,7 @@ const defaults = {
   theme: 'meadow',
 }
 
-const PACE_SECONDS = { sprint: 42, normal: 60, marathon: 88 }
+const PACE_SECONDS = { sprint: 12, normal: 19, marathon: 32 }
 
 function create(ctx) {
   const { participants, settings, startAt } = ctx
@@ -61,6 +61,7 @@ function tick(state, now, dt) {
 
   const chaos = state.chaos
   const elapsed = (now - state.startAt) / 1000
+  const crossed = []
   for (const r of state.racers) {
     if (r.place) continue
 
@@ -91,17 +92,20 @@ function tick(state, now, dt) {
     r.progress += (r.speed * seconds) / 100
 
     if (r.progress >= 1) {
+      r.finishedAt = now - (r.progress - 1) * 100000 / r.speed
       r.progress = 1
-      r.place = state.finishOrder.length + 1
-      r.finishedAt = now
       r.speed = 0
-      state.finishOrder.push(r.pid)
-      state.lastPlaceAt = now
+      crossed.push(r)
     }
+  }
+  // Resolve same-tick finishes by the crossing time, independent of lane order.
+  for (const r of crossed.sort((a,b)=>a.finishedAt-b.finishedAt)) {
+    r.place = state.finishOrder.push(r.pid)
+    state.lastPlaceAt = now
   }
 
   const allPlaced = state.racers.every((r) => r.place)
-  const timeUp = elapsed > state.duration + 12
+  const timeUp = elapsed > state.duration * 1.25
   if (allPlaced || timeUp) {
     const left = state.racers.filter((r) => !r.place).sort((a, b) => b.progress - a.progress)
     for (const r of left) {

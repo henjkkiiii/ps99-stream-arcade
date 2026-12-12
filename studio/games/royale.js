@@ -1,164 +1,91 @@
-import { baseState, clamp, makeWinner, rand, snapshotParticipant } from './util.js'
+import {baseState,makeWinner,rand,shuffle,snapshotParticipant} from './util.js'
+const length=p=>Math.hypot(p.x,p.y)
 
-const defaults = {
-  pace: 'normal',
-  hazards: 1,
+function create({participants,startAt}){
+ const n=participants.length,angle=rand(0,Math.PI*2)
+ const tokens=shuffle(participants).map((p,i)=>{
+  const a=angle+(n<10?2*Math.PI*i/n:2.39996323*i)
+  const r=n<10?.63:.79*Math.sqrt((i+.5)/n)
+  return {...snapshotParticipant(p),x:r*Math.cos(a),y:r*Math.sin(a),vx:0,vy:0,
+   alive:true,hits:0,outs:0,next:rand(.36,1.05),dash:0,stun:0,by:null,hitAt:-3}
+ })
+ return baseState('royale',participants,startAt,{tokens,radius:1,size:Math.min(.15,.64/Math.sqrt(n)),time:0,
+  aliveCount:n,rankings:[],impacts:[],exits:[],serial:0})
 }
-
-const START_RADIUS = 29
-const END_RADIUS = 12
-
-function create(ctx) {
-  const { participants, settings, startAt } = ctx
-  const count = participants.length
-  const tokens = participants.map((p, i) => {
-    const baseAngle = (i / Math.max(1, count)) * Math.PI * 2 + rand(-0.2, 0.2)
-    const ring = rand(0.18, 0.82) * START_RADIUS
-    return {
-      ...snapshotParticipant(p),
-      x: 50 + Math.cos(baseAngle) * ring,
-      y: 31 + Math.sin(baseAngle) * ring * 0.8,
-      vx: rand(-3.4, 3.4),
-      vy: rand(-2.2, 2.2),
-      alive: true,
-      placement: null,
-      eliminatedAt: null,
-      pulse: 0,
-    }
-  })
-  const pace = settings.pace === 'fast' ? 2800 : settings.pace === 'slow' ? 5000 : 3800
-  return baseState('royale', participants, startAt, {
-    tokens,
-    arena: { width: 100, height: 62 },
-    circle: { x: 50, y: 31, r: START_RADIUS },
-    aliveCount: count,
-    startCount: count,
-    eliminationInterval: pace * Math.min(1, 32 / count),
-    nextEliminationAt: startAt + 900,
-    lastEliminated: null,
-    rankings: [],
-    hazardPulse: 0,
-    shrinkFrom: START_RADIUS,
-    shrinkTo: END_RADIUS,
-    hazards: settings.hazards ?? 1,
-  })
+function step(g,dt){
+ g.time+=dt
+ const t=g.time
+ // Constrict gradually, then force a decisive finish without a random timeout pick.
+ g.radius=Math.max(.004,1-Math.max(0,t-5)*.021-Math.max(0,t-18)*.072)
+ const alive=g.tokens.filter(p=>p.alive)
+ g.size=Math.min(.155,g.size+.015*dt,.68/Math.sqrt(alive.length))
+ for(const p of alive){
+  const edge=length(p)
+  if(t>p.stun&&t>=p.next){
+   let target=null,best=Infinity
+   for(const q of alive)if(q!==p){
+    const d=Math.hypot(q.x-p.x,q.y-p.y)
+    if(d<best){best=d;target=q}
+   }
+   if(!target)continue
+   const a=Math.atan2(target.y-p.y,target.x-p.x)+rand(-.14,.14)
+   p.power=rand(.82,1.32)*(t>10?1.22:1)
+   p.vx=Math.cos(a)*p.power;p.vy=Math.sin(a)*p.power
+   p.dash=t+.29;p.next=t+rand(.83,1.62)
+  }
+  if(t>p.stun&&t>p.dash){
+   const force=edge>g.radius*.7?2.35:.5
+   p.vx-=p.x*force*dt;p.vy-=p.y*force*dt
+  }
+  p.x+=p.vx*dt;p.y+=p.vy*dt
+  const drag=Math.exp(-dt*(t<p.stun?.94:t<p.dash?.44:2.35))
+  p.vx*=drag;p.vy*=drag
+ }
+ for(let i=0;i<alive.length;i++)for(let j=i+1;j<alive.length;j++){
+  const a=alive[i],b=alive[j],dx=b.x-a.x,dy=b.y-a.y
+  const d=Math.hypot(dx,dy)||.00001
+  if(d>=2*g.size)continue
+  const x=dx/d,y=dy/d,push=(2*g.size-d)*.5
+  a.x-=x*push;a.y-=y*push;b.x+=x*push;b.y+=y*push
+  const va=a.vx*x+a.vy*y,vb=-b.vx*x-b.vy*y,closing=va+vb
+  if(closing<=0)continue
+  const impulse=closing*.86
+  a.vx-=impulse*x;a.vy-=impulse*y;b.vx+=impulse*x;b.vy+=impulse*y
+  if(closing<.34)continue
+  const striker=va>vb?a:b,other=striker===a?b:a,sign=striker===a?1:-1
+  const kick=(striker.dash>t?.48:.16)*(t>9?1.5:1)
+  other.vx+=x*sign*kick;other.vy+=y*sign*kick
+  other.by=striker.pid;other.hitAt=t;other.stun=t+.29
+  striker.hits++;striker.dash=0;other.dash=0
+  g.impacts.push({id:++g.serial,x:(a.x+b.x)/2,y:(a.y+b.y)/2,t})
+ }
+ // If two pets cross together, the one farther outside leaves first.
+ for(const p of alive.filter(p=>length(p)>g.radius).sort((a,b)=>length(b)-length(a))){
+  if(g.aliveCount===1)break
+  p.alive=false;p.placement=g.aliveCount--
+  const source=t-p.hitAt<1.6&&g.tokens.find(q=>q.pid===p.by)
+  if(source)source.outs++
+  g.exits.unshift({pid:p.pid,name:p.username,by:source?.username,x:p.x,y:p.y,t})
+  g.rankings.unshift({pid:p.pid,username:p.username,pet:p.pet,color:p.color,placement:p.placement})
+ }
+ g.impacts=g.impacts.filter(h=>t-h.t<.32).slice(-16)
+ g.exits=g.exits.slice(0,5)
+ if(g.aliveCount===1){
+  const winner=alive.find(p=>p.alive)
+  winner.placement=1
+  g.winner=makeWinner(winner);g.winnerPid=winner.pid
+  g.rankings.unshift({...g.winner,placement:1})
+ }
 }
-
-function tick(state, now, dt) {
-  if (now < state.startAt) {
-    state.phase = 'countdown'
-    return
-  }
-  if (state.phase === 'countdown') {
-    state.phase = 'running'
-    state.startedAt = now
-    state.nextEliminationAt = now + 2000
-  }
-  if (state.phase !== 'running') return
-
-  const elapsed = now - state.startAt
-  const total = Math.max(12000, state.startCount * state.eliminationInterval + 2500)
-  const shrink = clamp(elapsed / total, 0, 1)
-  state.circle.r = state.shrinkFrom + (state.shrinkTo - state.shrinkFrom) * shrink
-  state.hazardPulse = Math.max(0, state.hazardPulse - dt)
-
-  for (const t of state.tokens) {
-    if (!t.alive) continue
-    t.x += t.vx * dt
-    t.y += t.vy * dt
-    const dx = t.x - state.circle.x
-    const dy = (t.y - state.circle.y) * 1.25
-    const dist = Math.hypot(dx, dy)
-    if (dist > state.circle.r) {
-      if (dist > 0.001) {
-        const pull = (dist - state.circle.r) / dist
-        t.x -= dx * pull
-        t.y -= (dy * pull) / 1.25
-        const dot = t.vx * dx + t.vy * dy
-        if (dot > 0) {
-          t.vx -= (2 * dot * dx) / (dist * dist)
-          t.vy -= (2 * dot * dy) / (dist * dist)
-        }
-      }
-    }
-    t.vx = clamp(t.vx + rand(-1.5, 1.5) * dt, -5.5, 5.5)
-    t.vy = clamp(t.vy + rand(-1.2, 1.2) * dt, -4.2, 4.2)
-    t.pulse = Math.max(0, t.pulse - dt)
-  }
-
-  // Resolve overlaps in arena coordinates, accounting for the oval playing field.
-  const active = state.tokens.filter(t => t.alive)
-  const gap = Math.min(10, state.circle.r * 1.65 / Math.sqrt(active.length))
-  state.tokenSize = gap
-  for (let pass = 0; pass < 3; pass++) {
-    for (let i = 0; i < active.length; i++) {
-      const a = active[i]
-      for (const b of active.slice(i + 1)) {
-        const dx = a.x - b.x || 0.001
-        const dy = (a.y - b.y) * 1.25
-        const d = Math.hypot(dx, dy)
-        if (d >= gap) continue
-        const push = (gap - d) / (2 * d)
-        a.x += dx * push
-        a.y += dy * push / 1.25
-        b.x -= dx * push
-        b.y -= dy * push / 1.25
-      }
-      const dx = a.x - state.circle.x
-      const dy = (a.y - state.circle.y) * 1.25
-      const f = Math.max(1, Math.hypot(dx, dy) / state.circle.r)
-      a.x = state.circle.x + dx / f
-      a.y = state.circle.y + dy / f / 1.25
-    }
-  }
-
-  if (now >= state.nextEliminationAt && state.aliveCount > 1) {
-    const alive = state.tokens.filter((t) => t.alive)
-    const target = alive[Math.floor(Math.random() * alive.length)]
-    const placement = state.aliveCount
-    target.alive = false
-    target.placement = placement
-    target.eliminatedAt = now
-    target.pulse = 1
-    state.lastEliminated = { ...target, placement, at: now }
-    state.rankings.unshift({
-      pid: target.pid,
-      username: target.username,
-      pet: target.pet,
-      color: target.color,
-      placement,
-    })
-    state.aliveCount -= 1
-    const pressure = 1 + (state.startCount - state.aliveCount) / Math.max(1, state.startCount) * 0.9
-    state.nextEliminationAt = now + state.eliminationInterval / pressure
-    state.hazardPulse = 0.7
-
-    if (state.aliveCount <= 1) {
-      const winner = state.tokens.find((t) => t.alive)
-      if (winner) {
-        state.rankings.unshift({
-          pid: winner.pid,
-          username: winner.username,
-          pet: winner.pet,
-          color: winner.color,
-          placement: 1,
-        })
-        state.winnerPid = winner.pid
-        state.winner = makeWinner(winner)
-      }
-      state.phase = 'finished'
-      state.done = true
-      state.finishedAt = now
-    }
-  }
+function tick(g,now,dt){
+ if(now<g.startAt)return
+ g.phase='running'
+ if(g.winner){
+  if(now>=g.finishAt){g.done=true;g.phase='finished';g.finishedAt=now}
+  return
+ }
+ const steps=Math.max(1,Math.ceil(dt*100))
+ for(let i=0;i<steps&&!g.winner;i++)step(g,dt/steps)
+ if(g.winner)g.finishAt=now+1000
 }
-
-export default {
-  key: 'royale',
-  name: 'Pet Royale',
-  minPlayers: 2,
-  maxPlayers: 100,
-  defaults,
-  create,
-  tick,
-}
+export default {key:'royale',name:'Pet Sumo',defaults:{},minPlayers:2,maxPlayers:100,create,tick}

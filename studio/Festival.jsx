@@ -28,10 +28,11 @@ export function Festival({g,Art}){
  const size= Math.min(type==='orbit'?5.2:8,30/Math.sqrt(active.length))
  const fmt=p=>type==='crown'?p.score.toFixed(1)+'s':type==='orbit'?Math.min(4,p.score).toFixed(2)+' laps':type==='climb'?(p.height||0).toFixed(1)+' m':p.score+' pts'
  const color=type==='colors'&&g.color!=null
- const text=type==='meteor'?g.left+' left':color?marks[g.color]+' '+labels[g.color]+(g.scored?' · Scored!':' · '+Math.max(0,g.check-time).toFixed(1)+'s'):hints[type]
+ const rush=({honey:time>=14&&'Golden bloom • 3× points',climb:time>=14&&'Super jumps',crown:time>=16&&'Double crown time',orbit:order[0].score>=3&&'Final lap'})[type]
+ const text=rush||(type==='meteor'?g.left+' left':color?marks[g.color]+' '+labels[g.color]+(g.scored?' · Scored!':' · '+Math.max(0,g.check-time).toFixed(1)+'s'):hints[type])
  const champion=g.endAt?participants[order[0].i].username:null
  return <div className={'arena festival '+type}>
- <div className="score"><b>{g.gameName}</b><span style={color?{background:colors[g.color],color:'white',padding:'0 1em',borderRadius:8}:{}}>{text}</span><strong>{Math.ceil(g.duration-time)}s</strong></div>
+ <div className="score"><b>{g.gameName}</b><span className={rush?'hot':''} style={color?{background:colors[g.color],color:'white',padding:'0 1em',borderRadius:8}:{}}>{text}</span><strong>{Math.ceil(g.duration-time)}s</strong></div>
  <div className="field">
  {color&&colors.map((c,i)=><div className="zone" key={i} style={{left:i%2*50+'%',top:Math.floor(i/2)*50+'%',background:c,opacity:g.scored&&g.color!==i?.22:1}}>{marks[i]}</div>)}
  {type==='orbit'&&<><div className="circuit"/><div className="lap">LAP {Math.min(4,1+Math.floor(order[0].score))} / 4</div>{[[50,15.56],[85.26,50],[50,84.44],[14.74,50]].map(([x,y])=><i key={x+'-'+y} className="gate" style={{left:x+'%',top:y+'%'}}>»</i>)}</>}
