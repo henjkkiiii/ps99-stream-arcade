@@ -17,13 +17,13 @@ function wander(p,t,dt){
 }
 const games={
  meteor:{
-  name:'Meteor Dodge',duration:21,
+  name:'Meteor Dodge',duration:75,
   step(g,t,dt){
    const alive=g.units.filter(p=>p.alive)
    if(t>=g.next){
-    const targets=shuffle(alive).slice(0,Math.ceil(alive.length*.18))
-    for(const p of targets)g.items.push({id:++g.seq,x:p.x,y:p.y,r:rand(5,8)+t*.43,at:t+1.15})
-    g.next=t+Math.max(.8,2-t*.035)
+    const targets=shuffle(alive).slice(0,Math.ceil(alive.length*(.22+t/g.duration*.1)))
+    for(const p of targets)g.items.push({id:++g.seq,x:p.x,y:p.y,r:rand(4,6)+t*.09,at:t+1.15})
+    g.next=t+Math.max(.75,2.2-t*.012)
    }
    for(const p of alive){
     wander(p,t,dt)
@@ -35,6 +35,9 @@ const games={
     const hits=alive.filter(p=>p.alive&&distance(p,m)<m.r).sort((a,b)=>distance(a,m)-distance(b,m))
     for(const p of hits){
      if(g.left<=1)break
+     if(t<p.inv)continue
+     p.inv=t+1.5;p.lives--
+     if(p.lives>0){burst(g,p,'-1 ♥');continue}
      p.alive=false;g.left--;p.score=t+distance(p,m)*.0001
     }
    }
@@ -45,10 +48,10 @@ const games={
   }
  },
  honey:{
-  name:'Honey Hunt',duration:19,
+  name:'Honey Hunt',duration:70,
   step(g,t,dt){
-   while(g.items.length<Math.max(6,Math.ceil(g.units.length*.42))){
-    g.items.push({...point(),id:++g.seq,value:t>=14||Math.random()<.14?3:1})
+   while(g.items.length<Math.max(8,Math.ceil(g.units.length*.5))){
+    g.items.push({...point(),id:++g.seq,value:t>=g.duration*.72||Math.random()<.14?3:1})
    }
    for(const p of shuffle(g.units)){
     if(!g.items.length)break
@@ -63,13 +66,13 @@ const games={
   }
  },
  climb:{
-  name:'Cloud Hop',duration:20,
+  name:'Cloud Hop',duration:75,
   step(g,t){
    for(const p of g.units){
     if(t>=p.land){
      p.score=p.to
      p.launch=t;p.land=t+rand(.8,1.36)
-     p.to=p.score+pick(t>=14?[2,3,3,4]:[1,1,1,2,2,3])
+     p.to=p.score+pick(t>=g.duration*.72?[2,3,3,4]:[1,1,1,2,2,3])
      if(p.to-p.score>=3)burst(g,p,'BOOST')
     }
     const u=(t-p.launch)/(p.land-p.launch)
@@ -85,10 +88,10 @@ const games={
   }
  },
  crown:{
-  name:'Crown Chase',duration:21,
+  name:'Crown Chase',duration:75,
   step(g,t,dt){
    const king=g.units[g.king]
-   king.score+=dt*(t>=16?2:1)
+   king.score+=dt*(t>=g.duration*.76?2:1)
    king.tie+=dt
    if(t>=king.turn){king.target=point();king.turn=t+1.2}
    aim(king,king.target,16,dt)
@@ -112,7 +115,7 @@ const games={
   }
  },
  orbit:{
-  name:'Orbit Dash',duration:27,
+  name:'Orbit Dash',duration:90,
   step(g,t,dt){
    for(const p of g.units){
     if(t>=p.turn){
@@ -128,19 +131,19 @@ const games={
      p.boost=t+1.15;p.tie+=1;burst(g,p,'»')
     }
    }
-   return g.units.some(p=>p.score>=4)
+   return g.units.some(p=>p.score>=g.laps)
   }
  },
  colors:{
-  name:'Color Rush',duration:21,
+  name:'Color Rush',duration:75,
   step(g,t,dt){
    if(t>=g.next){
     g.round++;g.color=pick([0,1,2,3].filter(c=>c!==g.color))
-    g.next=t+(t>=12?2.2:3);g.check=t+(t>=12?1.75:2.35);g.scored=false
+    g.next=t+(t>=g.duration*.6?2.2:3);g.check=t+(t>=g.duration*.6?1.75:2.35);g.scored=false
     for(const p of g.units){
      const choice=Math.random()<.76?g.color:pick([0,1,2,3])
      p.target={x:rand(6,44)+choice%2*50,y:rand(5,20)+Math.floor(choice/2)*25}
-     p.delay=t+rand(.05,.7);p.speed=t>=12?rand(48,78):rand(30,58)
+     p.delay=t+rand(.05,.7);p.speed=t>=g.duration*.6?rand(48,78):rand(30,58)
     }
    }
    for(const p of g.units)if(t>p.delay&&!g.scored)aim(p,p.target,p.speed,dt)
@@ -156,9 +159,9 @@ const games={
  }
 }
 function create(type,{participants,startAt}){
- const g=baseState(type,participants,startAt,{festival:true,time:0,duration:games[type].duration,seq:0,round:0,items:[],effects:[],next:type==='crown'?2:0,king:Math.floor(Math.random()*participants.length),left:participants.length})
+ const g=baseState(type,participants,startAt,{festival:true,time:0,duration:games[type].duration,seq:0,round:0,items:[],effects:[],next:type==='crown'?2:0,king:Math.floor(Math.random()*participants.length),left:participants.length,laps:type==='orbit'?14:0})
  g.units=g.participants.map((_,i)=>({
-  ...point(),i,score:0,tie:0,alive:true,speed:rand(11,17),turn:0,land:0,to:0,rest:0,combo:0,
+  ...point(),i,score:0,tie:0,lives:participants.length<=4?10:participants.length>10?14:8,inv:0,alive:true,speed:rand(11,17),turn:0,land:0,to:0,rest:0,combo:0,
   ring:rand(.62,1),lane:6+88*(i+.5)/participants.length
  }))
  // Units are indexed by the participant roster order, so it must not be shuffled.

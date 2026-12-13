@@ -3,7 +3,7 @@ import { baseState, clamp, makeWinner, shuffle, snapshotParticipant } from './ut
 
 const defaults = { speed: 'normal', seeding: 'random' }
 
-const SPEEDS = { brisk: 16000, normal: 24000, epic: 40000 }
+const SPEEDS = { brisk: 45000, normal: 75000, epic: 105000 }
 
 function buildBracket(participants) {
   let size = 2
@@ -92,7 +92,7 @@ function create(ctx) {
 
   const realCount = rounds.flat().filter((m) => m.status !== 'bye').length
   const target = SPEEDS[settings.speed] || SPEEDS.normal
-  const speed = clamp((target - 2400) / Math.max(1, realCount), 320, 3300)
+  const speed = clamp((target - 2400) / Math.max(1, realCount), 720, 60000)
   let cursor = startAt + 700
   const realMatches = []
   for (const round of rounds) {
@@ -103,14 +103,14 @@ function create(ctx) {
         // Automatic advances take no screen time.
       } else {
         match.at = cursor
-        match.revealAt = cursor + (round.length === 1 ? 1600 : speed * .56)
-        cursor += round.length === 1 ? 2500 : round.length <= 4 ? Math.max(1000,speed) : speed
+        match.revealAt = cursor + (round.length === 1 ? Math.max(4200, speed * .55) : speed * .56)
+        cursor += round.length === 1 ? Math.max(6000, speed) : round.length <= 4 ? Math.max(1400, speed * .9) : speed
         realMatches.push(match)
       }
     }
   }
   const final = rounds[rounds.length - 1][0]
-  const finishAt = Math.max(cursor, final?.revealAt || cursor) + 600
+  const finishAt = Math.max(cursor, final?.revealAt || cursor) + 1200
   return baseState('tournament', participants, startAt, {
     rounds,
     bracketSize: rounds[0].length * 2,

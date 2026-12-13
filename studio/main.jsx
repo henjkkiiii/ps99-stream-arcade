@@ -140,7 +140,7 @@ function App(){
  const roster=busy?g.participants.length+' playing'+(waiting?' · '+waiting+' next round':'') : n+' / '+a.participantsLimit+' players'
  const elapsed=Math.max(0,Math.floor((s.serverNow-(g?.startAt||s.serverNow))/1000))
  const progress=busy?Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0'):''
- const poster=<div className="poster"><Scene mode={mode}/><div className="copy"><b><I n="flag"/>{live||full?'UP NEXT':'SELECTED GAME'}</b><h1 className={mode}>{name}</h1><p>{desc}</p><small><I n="people"/> 2–{max} players</small></div></div>
+ const poster=<div className="poster"><Scene mode={mode}/><div className="copy"><b><I n="flag"/>{live||full?'UP NEXT':'SELECTED GAME'}</b><h1 className={mode}>{name}</h1><p>{desc}</p><small><I n="people"/> 2–{max} players · 1–2 min</small></div></div>
  const status=!online?'Reconnecting…':manual?'Manual lobby':cs.connected?(cs.platform==='sim'?'Simulated chat':cs.platform+' connected'):cs.detail
  if(live||full)return <div className="live">{prompt}{full&&!prompt&&<ScreenTools {...{exit,g,mode,modes,n,online,play,send}}/>}<header><Logo/><div className="spacer"/><strong>{!online?status:manual?'Host entry':!cs.connected?'Chat offline':(cs.platform==='sim'?'Demo • ':'')+'Type !join or !giveaway'}</strong></header>{g?<Stage s={s}/>:poster}
  <footer><b>{progress||roster}</b>{g?.prize?<strong className="prizeLine">★ {g.prize}</strong>:<div>{ps.slice(-10).map(p=><Art key={p.id} pet={p.pet}/>)}</div>}{!g?.prize&&a.broadcast.showChatTicker&&s.chatMessages.length>0&&<span>{s.chatMessages.at(-1).username} · {s.chatMessages.at(-1).text}</span>}</footer></div>

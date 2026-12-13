@@ -354,6 +354,9 @@ h1.tournament,h1.tiles{font-size:6.9cqw}
 .sumoStats img{width:2.4cqw}
 .sumoStats span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .sumoStats strong,.exitLog b{color:#ffda76}
+.sumoOrb{position:absolute;transform:translate(-50%,-50%);width:4%;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:radial-gradient(#fffbd0,#ffd23f 55%,#ff9b00);color:#5b3300;font-size:1.1cqw;font-weight:900;z-index:4;box-shadow:0 0 1.4cqw #ffd23f,0 0 3cqw #ff9b0066;animation:orbPulse .8s ease-in-out infinite alternate;pointer-events:none}
+.sumoPet.power img{filter:drop-shadow(0 0 .5cqw #fff) drop-shadow(0 0 1.2cqw #ffd23f)}
+@keyframes orbPulse{to{scale:1.18}}
 .exitLog{left:auto;right:1.5%;font-size:1.1cqw}
 .exitLog div{display:block;overflow-wrap:anywhere}
 .exitLog strong{color:#ff9b9b}

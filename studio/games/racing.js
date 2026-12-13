@@ -12,14 +12,14 @@ const defaults = {
   theme: 'meadow',
 }
 
-const PACE_SECONDS = { sprint: 12, normal: 19, marathon: 32 }
+const PACE_SECONDS = { sprint: 45, normal: 75, marathon: 120 }
 
 function create(ctx) {
   const { participants, settings, startAt } = ctx
   const duration = PACE_SECONDS[settings.pace] || 25
   const theme = THEMES[settings.theme] ? settings.theme : 'meadow'
   const racers = participants.map((p, i) => {
-    const base = (100 / duration) * rand(0.9, 1.1)
+    const base = (100 / duration) * rand(0.96, 1.04)
     return {
       ...snapshotParticipant(p),
       lane: i,
@@ -61,6 +61,8 @@ function tick(state, now, dt) {
 
   const chaos = state.chaos
   const elapsed = (now - state.startAt) / 1000
+  let leader = 0
+  for (const r of state.racers) if (r.progress > leader) leader = r.progress
   const crossed = []
   for (const r of state.racers) {
     if (r.place) continue
@@ -83,6 +85,9 @@ function tick(state, now, dt) {
     let target = r.base
     if (now < r.surgeUntil) target *= 1.52
     if (now < r.stumbleUntil) target *= 0.3
+    // Gentle catch-up keeps the pack together for a photo finish without rigging it.
+    const gap = leader - r.progress
+    if (gap > 0.04) target *= 1 + Math.min(0.22, gap * 0.6)
 
     // Gentle wobble keeps a pack together without feeling rubber-banded.
     const wobble = Math.sin(now / 560 + r.lane * 1.7) * r.base * 0.11

@@ -10,7 +10,7 @@ const FLOORS = {
 
 function create(ctx) {
   const { participants, settings, startAt } = ctx
-  const speed = settings.speed === 'fast' ? 580 : settings.speed === 'slow' ? 1400 : 850
+  const speed = settings.speed === 'fast' ? 850 : settings.speed === 'slow' ? 1700 : 1150
   let dims = FLOORS[settings.floor] || FLOORS.auto
   if (participants.length > 48) dims = { cols: 16, rows: 9 }
   if (!dims) dims = participants.length > 20 ? { cols: 11, rows: 7 } : { cols: 10, rows: 7 }
@@ -51,7 +51,7 @@ function create(ctx) {
     startCount: pets.length,
     crunchInterval: speed,
     nextCrunchAt: startAt + 1400,
-    ratio: participants.length > 48 ? 0.125 : 0.10,
+    ratio: participants.length > 48 ? 0.025 : 0.022,
     lastCrunch: null,
     collapsedAt: null,
   })
@@ -82,7 +82,11 @@ function tick(state, now) {
 
   if (!state.warning && now >= state.nextCrunchAt - 480) {
     const safe = state.tiles.filter(t => t.alive)
-    state.warning = shuffle(safe).slice(0,Math.max(2,Math.round(safe.length*state.ratio))).map(t=>t.i)
+    const elapsed = state.startedAt ? now - state.startedAt : 0
+    const pressure = 1 + Math.max(0, elapsed - 40000) / 45000
+    const late = elapsed > 85000
+    const surge = late ? 0.16 : (state.round + 1) % 10 === 0 ? state.ratio * 2 : state.ratio
+    state.warning = shuffle(safe).slice(0,Math.max(1,Math.round(safe.length*surge*pressure))).map(t=>t.i)
   }
   if (now >= state.nextCrunchAt) {
     state.round += 1
@@ -104,6 +108,16 @@ function tick(state, now) {
       const free = options.filter((i) => !occupied.has(i))
       const dest = free.length ? free[Math.floor(Math.random() * free.length)] : undefined
       if (dest === undefined) {
+        // Early in the round a boxed-in pet gets a lucky hop instead of dropping out.
+        if (!state.startedAt || now - state.startedAt < 55000) {
+          const escape = state.tiles.filter((t) => t.alive && !occupied.has(t.i))
+          if (escape.length) {
+            pet.fromTile = pet.tile
+            pet.tile = escape[Math.floor(Math.random() * escape.length)].i
+            pet.hopAt = now
+            continue
+          }
+        }
         pet.alive = false
         pet.placement = state.alivePets
         pet.eliminatedAt = now

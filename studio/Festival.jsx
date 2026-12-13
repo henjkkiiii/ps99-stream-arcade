@@ -24,18 +24,18 @@ const pos=p=>({left:p.x+'%',top:p.y*2+'%'})
 export function Festival({g,Art}){
  const {type,time,participants}=g
  const active=g.units.filter(p=>p.alive)
- const order=[...active].sort((a,b)=>type==='climb'?(b.height||0)-(a.height||0):b.score-a.score)
+ const order=[...active].sort((a,b)=>type==='climb'?(b.height||0)-(a.height||0):b.score-a.score||(b.tie||0)-(a.tie||0)||a.i-b.i)
  const size= Math.min(type==='orbit'?5.2:8,30/Math.sqrt(active.length))
- const fmt=p=>type==='crown'?p.score.toFixed(1)+'s':type==='orbit'?Math.min(4,p.score).toFixed(2)+' laps':type==='climb'?(p.height||0).toFixed(1)+' m':p.score+' pts'
+ const fmt=p=>type==='crown'?p.score.toFixed(1)+'s':type==='orbit'?Math.min(g.laps,p.score).toFixed(2)+' laps':type==='climb'?(p.height||0).toFixed(1)+' m':type==='meteor'?'♥'+Math.max(0,p.lives||0):p.score+' pts'
  const color=type==='colors'&&g.color!=null
- const rush=({honey:time>=14&&'Golden bloom • 3× points',climb:time>=14&&'Super jumps',crown:time>=16&&'Double crown time',orbit:order[0].score>=3&&'Final lap'})[type]
+ const rush=({honey:time>=g.duration*.72&&'Golden bloom • 3× points',climb:time>=g.duration*.72&&'Super jumps',crown:time>=g.duration*.76&&'Double crown time',orbit:order[0].score>=g.laps-1&&'Final lap'})[type]
  const text=rush||(type==='meteor'?g.left+' left':color?marks[g.color]+' '+labels[g.color]+(g.scored?' · Scored!':' · '+Math.max(0,g.check-time).toFixed(1)+'s'):hints[type])
- const champion=g.endAt?participants[order[0].i].username:null
+ const champion=g.endAt?(g.winner?.username||participants[order[0].i].username):null
  return <div className={'arena festival '+type}>
  <div className="score"><b>{g.gameName}</b><span className={rush?'hot':''} style={color?{background:colors[g.color],color:'white',padding:'0 1em',borderRadius:8}:{}}>{text}</span><strong>{Math.ceil(g.duration-time)}s</strong></div>
  <div className="field">
  {color&&colors.map((c,i)=><div className="zone" key={i} style={{left:i%2*50+'%',top:Math.floor(i/2)*50+'%',background:c,opacity:g.scored&&g.color!==i?.22:1}}>{marks[i]}</div>)}
- {type==='orbit'&&<><div className="circuit"/><div className="lap">LAP {Math.min(4,1+Math.floor(order[0].score))} / 4</div>{[[50,15.56],[85.26,50],[50,84.44],[14.74,50]].map(([x,y])=><i key={x+'-'+y} className="gate" style={{left:x+'%',top:y+'%'}}>»</i>)}</>}
+ {type==='orbit'&&<><div className="circuit"/><div className="lap">LAP {Math.min(g.laps,1+Math.floor(order[0].score))} / {g.laps}</div>{[[50,15.56],[85.26,50],[50,84.44],[14.74,50]].map(([x,y])=><i key={x+'-'+y} className="gate" style={{left:x+'%',top:y+'%'}}>»</i>)}</>}
  {type==='climb'&&Array.from({length:12},(_,i)=>{const level=Math.floor(g.camera||0)+i;return <div key={level} className="alt" style={{bottom:10+(level-(g.camera||0))*8.6+'%'}}>{level} m</div>})}
  {g.items.map(m=>type==='meteor'?<div key={m.id} className="dangerZone" style={{...pos(m),width:m.r*2+'%',height:m.r*4+'%'}}><i style={{transform:'translateY('+(-150*Math.max(0,m.at-time))+'%)'}}>☄</i></div>:<div key={m.id} className="flower" style={{...pos(m),color:m.value===3?'#ffce32':'#fff'}}>✿</div>)}
  {active.map(p=>{
@@ -47,6 +47,6 @@ export function Festival({g,Art}){
  {g.effects.slice(-18).map(e=><b className="burst" key={e.id} style={pos(e)}>{e.text}</b>)}
  {champion&&<strong className="finish">{champion} wins the round!</strong>}
  </div>
- <div className="leaders">{order.slice(0,3).map((p,i)=><div key={p.i}><b>#{i+1}</b><span>{participants[p.i].username}</span>{type!=='meteor'&&<strong>{fmt(p)}</strong>}</div>)}</div>
+ <div className="leaders">{order.slice(0,3).map((p,i)=><div key={p.i}><b>#{i+1}</b><span>{participants[p.i].username}</span><strong>{fmt(p)}</strong></div>)}</div>
  </div>
 }
