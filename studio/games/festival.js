@@ -31,6 +31,7 @@ const games={
    }
    for(const m of g.items.filter(m=>m.at<=t)){
     burst(g,m,'✷')
+    for(const p of alive.filter(p=>p.alive))p.tie+=Math.max(0,distance(p,m)-m.r)
     const hits=alive.filter(p=>p.alive&&distance(p,m)<m.r).sort((a,b)=>distance(a,m)-distance(b,m))
     for(const p of hits){
      if(g.left<=1)break
@@ -55,7 +56,7 @@ const games={
     aim(p,flower,p.speed*1.35,dt)
     if(distance(p,flower)<1.9){
      g.items.splice(g.items.indexOf(flower),1)
-     p.score+=flower.value;burst(g,p,'+'+flower.value)
+     p.score+=flower.value;p.tie+=1;burst(g,p,'+'+flower.value)
      p.speed=rand(11,17)
     }
    }
@@ -73,13 +74,14 @@ const games={
     }
     const u=(t-p.launch)/(p.land-p.launch)
     p.height=p.score+(p.to-p.score)*u+Math.sin(u*Math.PI)*1.75
+    p.tie=Math.max(p.tie||0,p.height)
    }
    g.camera=Math.max(0,Math.max(...g.units.map(p=>p.height))-9)
    for(const p of g.units){
     p.x=p.lane+Math.sin(t*2+p.lane)*2
     p.y=Math.min(46,45-(p.height-g.camera)*4.3)
    }
-   if(t>=g.duration)for(const p of g.units)p.score=p.height
+   if(t>=g.duration)for(const p of g.units){p.score=p.height;p.tie=Math.max(p.tie||0,p.height)}
   }
  },
  crown:{
@@ -87,6 +89,7 @@ const games={
   step(g,t,dt){
    const king=g.units[g.king]
    king.score+=dt*(t>=16?2:1)
+   king.tie+=dt
    if(t>=king.turn){king.target=point();king.turn=t+1.2}
    aim(king,king.target,16,dt)
    for(const p of g.units)if(p!==king){
@@ -122,7 +125,7 @@ const games={
     p.ring+=(p.radius-p.ring)*Math.min(1,dt*4)
     p.x=50+43*p.ring*Math.cos(angle);p.y=25+21*p.ring*Math.sin(angle)
     if(Math.floor(last*4)!==Math.floor(p.score*4)&&Math.abs(p.ring-.82)<.055){
-     p.boost=t+1.15;burst(g,p,'»')
+     p.boost=t+1.15;p.tie+=1;burst(g,p,'»')
     }
    }
    return g.units.some(p=>p.score>=4)
@@ -146,7 +149,7 @@ const games={
     for(const p of g.units){
      const hit=Number(p.x>=50)+2*Number(p.y>=25)===g.color
      p.combo=hit?p.combo+1:0
-     if(hit){const pts=Math.min(3,p.combo);p.score+=pts;burst(g,p,'+'+pts)}
+     if(hit){const pts=Math.min(3,p.combo);p.score+=pts;p.tie+=1;burst(g,p,'+'+pts)}
     }
    }
   }
@@ -155,11 +158,10 @@ const games={
 function create(type,{participants,startAt}){
  const g=baseState(type,participants,startAt,{festival:true,time:0,duration:games[type].duration,seq:0,round:0,items:[],effects:[],next:type==='crown'?2:0,king:Math.floor(Math.random()*participants.length),left:participants.length})
  g.units=g.participants.map((_,i)=>({
-  ...point(),i,score:0,alive:true,speed:rand(11,17),turn:0,land:0,to:0,rest:0,combo:0,
+  ...point(),i,score:0,tie:0,alive:true,speed:rand(11,17),turn:0,land:0,to:0,rest:0,combo:0,
   ring:rand(.62,1),lane:6+88*(i+.5)/participants.length
  }))
- // Index the same shuffled roster in the client and the simulation.
- g.participants=shuffle(g.participants)
+ // Units are indexed by the participant roster order, so it must not be shuffled.
  return g
 }
 function tick(g,now,dt){
@@ -173,7 +175,10 @@ function tick(g,now,dt){
  g.effects=g.effects.filter(e=>g.time-e.at<.65).slice(-20)
  const ended=games[g.type].step(g,g.time,dt)
  if(ended||g.time>=g.duration){
-  g.rankings=[...g.units].sort((a,b)=>b.score-a.score).slice(0,3).map((p,i)=>({...g.participants[p.i],placement:i+1}))
+  g.rankings=[...g.units]
+   .sort((a,b)=>b.score-a.score||(b.tie||0)-(a.tie||0)||a.i-b.i)
+   .slice(0,10)
+   .map((p,i)=>({...g.participants[p.i],placement:i+1}))
   g.winner=makeWinner(g.rankings[0]);g.winnerPid=g.winner.pid
   g.endAt=now+1200
  }

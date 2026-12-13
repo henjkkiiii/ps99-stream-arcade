@@ -382,3 +382,25 @@ h1.tournament,h1.tiles{font-size:6.9cqw}
 .standing span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;text-align:left}
 .standing strong{white-space:nowrap}
 .result>b{max-width:95%;overflow-wrap:anywhere}
+
+/* Result screen: one winner + the top 10 finishers of the round. */
+.result.done{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);align-items:center;gap:1.6cqw;padding:2.2cqw;text-align:left}
+.result.done .hero{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.7cqw;min-width:0;text-align:center}
+.result.done .hero>b{font-size:clamp(10px,1.4cqw,20px)}
+.result.done .hero img{height:auto;width:min(58%,230px);max-height:34%;object-fit:contain;animation:pop .34s ease-out}
+.result.done .hero h1{font-size:clamp(20px,3.5cqw,52px);margin:0;max-width:100%;overflow-wrap:anywhere}
+.result.done .hero strong{font-size:clamp(11px,1.45cqw,20px);max-width:100%}
+.top10{display:flex;flex-direction:column;justify-content:center;gap:.55cqw;min-width:0;max-height:100%}
+.top10 h2{font:bold clamp(9px,1.45cqw,20px) monospace;letter-spacing:.24em;color:var(--gold)}
+.top10 .rows{display:grid;grid-template-columns:1fr 1fr;gap:.35cqw .8cqw}
+.top10 .row{display:flex;align-items:center;gap:.55cqw;min-width:0;background:#160f2bb8;border:1px solid #ffffff17;border-radius:.55cqw;padding:.24cqw .6cqw;font-size:clamp(9px,1.2cqw,18px);font-weight:650}
+.top10 .row b{color:#ffd76b;min-width:2ch;text-align:right;font-family:monospace}
+.top10 .row img{height:2.2cqw;width:2.2cqw;border-radius:50%;object-fit:contain}
+.top10 .row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top10 .row:first-child{border-color:#ffd76b66;background:#2a1c33c9}
+@media(max-width:640px){
+ .result.done{grid-template-columns:1fr;gap:.8cqw;padding:1.4cqw}
+ .result.done .hero img{display:none}
+ .top10 h2{display:none}
+}
+

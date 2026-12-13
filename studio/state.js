@@ -4,6 +4,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { ChatHub } from './chat.js'
 import { engines, GAME_ORDER } from './games/index.js'
+import { rankGame } from './games/rank.js'
 import { assignSpecific, makeAssignment, petScore } from './pets.js'
 import {
   HISTORY_FILE,
@@ -305,7 +306,7 @@ export class Store {
     }
     this.participants.push(participant)
     const pending = this.game
-    if (pending && !pending.done && Date.now() < (pending.series?.startAt ?? pending.startAt)) {
+    if (pending && !pending.done && Date.now() < pending.startAt) {
       // Rebuild the draw before play starts, retaining the original countdown and prize.
       const round = engines[pending.type].create({
         participants: [...this.participants], settings: pending.settingsUsed, startAt: pending.startAt
@@ -554,7 +555,7 @@ export class Store {
       at: Date.now(),
       prize: game.prize,
       playerCount: game.participants?.length || this.participants.length,
-      durationMs: Math.max(0, (game.finishedAt || Date.now()) - (game.series?.startAt ?? game.startAt ?? Date.now())),
+      durationMs: Math.max(0, (game.finishedAt || Date.now()) - (game.startAt || Date.now())),
       winner: winner
         ? {
             username: winner.username,
@@ -585,39 +586,7 @@ export class Store {
   }
 
   topPlayers(game) {
-    if(game.series)return game.series.scores.slice(0,3).map((row,i)=>({
-      ...game.participants.find(p=>p.pid===row.pid),points:row.points,placement:i+1
-    }))
-    let list = []
-    if (game.racers) {
-      list = [...game.racers]
-        .sort((a, b) => (a.place || 999) - (b.place || 999))
-        .map((r) => ({ username: r.username, pet: r.pet, placement: r.place, color: r.color }))
-    } else if (game.rankings) {
-      list = game.rankings.map((r) => ({
-        username: r.username,
-        pet: r.pet,
-        placement: r.placement,
-        color: r.color,
-      }))
-    } else if (game.eggs) {
-      list = [...game.eggs]
-        .sort((a, b) => b.score - a.score)
-        .map((e, i) => ({ username: e.username, pet: e.pet, placement: i + 1, color: e.color }))
-    } else if (game.pets) {
-      list = [...game.pets]
-        .sort((a, b) => (a.placement || 999) - (b.placement || 999))
-        .map((p) => ({ username: p.username, pet: p.pet, placement: p.placement, color: p.color }))
-    } else if (game.tokens) {
-      list = [...game.tokens]
-        .sort((a, b) => (a.placement || 999) - (b.placement || 999))
-        .map((t) => ({ username: t.username, pet: t.pet, placement: t.placement, color: t.color }))
-    } else if (game.champion) {
-      list = [{ ...game.champion, placement: 1 }]
-    } else if (game.winner) {
-      list = [{ ...game.winner, placement: 1 }]
-    }
-    return list.filter((x) => x.placement && x.placement <= 3)
+    return rankGame(game, 10)
   }
 
   scoreOf(pet) {
